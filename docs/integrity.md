@@ -26,6 +26,11 @@ changes by design would only produce noise.
 
 Configuration: `/etc/aide/aide.conf.d/99_aide_root`.
 
+Every watched and skipped path, together with auditd's rules, is listed
+in [`watched-paths.md`](watched-paths.md). In a VM, `sudo watched <path>`
+shows which AIDE and auditd rules apply to a path, and `sudo watched`
+lists them all.
+
 ## Baseline
 
 The image has no baseline: each VM builds its own **5 minutes after its

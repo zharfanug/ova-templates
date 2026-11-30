@@ -1,0 +1,211 @@
+#!/usr/bin/python3
+"""Show what AIDE and auditd watch, from the live configuration.
+
+Usage: sudo watched [--all]          list the rules
+       sudo watched <path>...        which rules apply to each path
+
+  --all   also list Debian's own AIDE rules (its packages' snippets in
+          /etc/aide/aide.conf.d/), not only this template's
+"""
+import os
+import re
+import signal
+import stat
+import subprocess
+import sys
+
+AIDE_CONF = "/etc/aide/aide.conf"
+AIDE_DIR = "/etc/aide/aide.conf.d"
+# Debian's snippets: aide-common ships them here and copies them to AIDE_DIR.
+DEBIAN_DIR = "/usr/share/aide/config/aide/aide.conf.d"
+PERMS = {"w": "write", "a": "attributes", "x": "run", "r": "read"}
+
+
+# --- AIDE ---------------------------------------------------------------
+
+def same_file(a, b):
+    try:
+        with open(a, "rb") as fa, open(b, "rb") as fb:
+            return fa.read() == fb.read()
+    except OSError:
+        return False
+
+
+def debian_snippets():
+    """AIDE snippets as shipped by Debian. A Debian name with other content
+    (e.g. 99_aide_root) is the template's replacement."""
+    try:
+        names = os.listdir(DEBIAN_DIR)
+    except OSError:
+        return set()
+    return {n for n in names if same_file(os.path.join(DEBIAN_DIR, n),
+                                          os.path.join(AIDE_DIR, n))}
+
+
+def aide_list(all_files):
+    debian = debian_snippets()
+    print("AIDE (checked daily; %s)" % ("all rules" if all_files else
+          "this template's rules, --all adds Debian's"))
+    for name in sorted(os.listdir(AIDE_DIR)):
+        if name in debian and not all_files:
+            continue
+        full = os.path.join(AIDE_DIR, name)
+        if os.access(full, os.X_OK):
+            print("  %s (Debian, script: rules made when AIDE runs)" % name)
+            continue
+        rules = []
+        with open(full, errors="replace") as fh:
+            for line in fh:
+                line = line.strip()
+                if line and not line.startswith(("#", "@@", "%")) and \
+                        not re.match(r"^\w+\s*=", line):
+                    rules.append(line)
+        if not rules:
+            continue
+        print("  %s%s" % (name, " (Debian)" if name in debian else ""))
+        for r in rules:
+            print("    %s %s" % ("skip " if r.startswith("!") else "check",
+                                 r.lstrip("!")))
+
+
+def file_type(path):
+    try:
+        mode = os.lstat(path).st_mode
+    except OSError:
+        return "f", False
+    for test, t in ((stat.S_ISDIR, "d"), (stat.S_ISLNK, "l"), (stat.S_ISBLK, "b"),
+                    (stat.S_ISCHR, "c"), (stat.S_ISFIFO, "p"), (stat.S_ISSOCK, "s")):
+        if test(mode):
+            return t, True
+    return "f", True
+
+
+def aide_path(path):
+    t, exists = file_type(path)
+    out = subprocess.run(["aide", "--config", AIDE_CONF, "--path-check",
+                          "%s:%s" % (t, path)], capture_output=True, text=True)
+    lines = [l for l in (out.stdout + out.stderr).splitlines()
+             if l.startswith("[")]
+    if not lines:
+        return "? %s" % (out.stderr.strip() or "no answer from aide")
+    line = lines[-1]
+    m = re.search(r"\((/etc/aide/[^:]+):(\d+): '(.*)'\)$", line)
+    where = " (%s:%s)" % (os.path.basename(m.group(1)), m.group(2)) if m else ""
+    rule = m.group(3) if m else ""
+    note = "" if exists else "  [does not exist: checked as a file]"
+    if line.startswith("[x]"):
+        return "✔ checked      rule %s%s%s" % (rule, where, note)
+    if "negative rule" in line:
+        return "✘ skipped      rule %s%s%s" % (rule, where, note)
+    return "✘ not checked  no rule matches%s" % note
+
+
+# --- auditd -------------------------------------------------------------
+
+def audit_rules():
+    out = subprocess.run(["auditctl", "-l"], capture_output=True, text=True)
+    if out.returncode != 0:
+        sys.exit("auditctl -l failed: %s" % out.stderr.strip())
+    rules, seen = [], set()
+    for line in out.stdout.splitlines():
+        if not line.startswith("-a "):
+            continue
+        f = dict(re.findall(r"-F (\w+)([=!<>]+\S+)", line))
+        f = {k: v.lstrip("=") for k, v in f.items()}
+        sm = re.search(r"-S (\S+)", line)
+        r = {"action": line.split()[1].split(",")[0],
+             "path": f.get("path"), "dir": f.get("dir"),
+             "perm": f.get("perm", ""), "key": f.get("key", ""),
+             "who": "auid" in f, "syscalls": sm.group(1) if sm else "all"}
+        if r["path"] or r["dir"]:
+            # b64 / b32 pair: same rule, the syscall lists differ per arch
+            ident = (r["action"], r["path"], r["dir"], r["perm"], r["key"], r["who"])
+            if ident in seen:
+                continue
+            seen.add(ident)
+        else:
+            # syscall rules: one line per key, syscalls of both arches
+            ident = (r["action"], r["key"], r["who"])
+            prev = next((x for x in rules if not (x["path"] or x["dir"]) and
+                         (x["action"], x["key"], x["who"]) == ident), None)
+            if prev:
+                names = prev["syscalls"].split(",")
+                names += [n for n in r["syscalls"].split(",") if n not in names]
+                prev["syscalls"] = ",".join(names)
+                continue
+        rules.append(r)
+    return rules
+
+
+def describe(r):
+    if r["action"] == "never":
+        return "never recorded"
+    what = "/".join(PERMS[c] for c in r["perm"] if c in PERMS)
+    if not what:
+        what = "all" if r["path"] or r["dir"] else "syscalls"
+    return "key %-15s %s%s" % (r["key"], what,
+                                ", logged-in users only" if r["who"] else "")
+
+
+def audit_list():
+    rules = audit_rules()
+    print("\nauditd (sudo ausearch -i -k <key>)")
+    for r in rules:
+        target = r["path"] or (r["dir"].rstrip("/") + "/" if r["dir"] else None)
+        if target:
+            print("  %-45s %s" % (target, describe(r)))
+    print("  actions anywhere (any file):")
+    for r in rules:
+        if not (r["path"] or r["dir"]):
+            print("    %s\n      %s" % (describe(r), r["syscalls"].replace(",", ", ")))
+
+
+def audit_path(path, rules):
+    real = os.path.realpath(path)
+    hits = []
+    for r in rules:
+        if r["path"] and r["path"] in (path, real):
+            hits.append(r)
+        elif r["dir"]:
+            d = r["dir"].rstrip("/")
+            if any(p == d or p.startswith(d + "/") for p in (path, real)):
+                hits.append(r)
+    if not hits:
+        return ["✘ not recorded no rule on this path"]
+    if hits[0]["action"] == "never":
+        return ["✘ not recorded never rule (%s)" % (hits[0]["path"] or hits[0]["dir"])]
+    out = []
+    for r in hits:
+        if r["action"] == "never":
+            break                               # first matching rule wins
+        out.append("✔ recorded     %s  (%s %s)" % (
+            describe(r), "path" if r["path"] else "dir",
+            r["path"] or r["dir"]))
+    return out
+
+
+def main(args):
+    if args and args[0] in ("-h", "--help"):
+        sys.stdout.write(__doc__)
+        return 0
+    if os.geteuid() != 0:
+        sys.stderr.write("watched: needs root (AIDE and audit rules): sudo watched %s\n"
+                         % " ".join(args))
+        return 1
+    if not args or args == ["--all"]:
+        aide_list(args == ["--all"])
+        audit_list()
+        return 0
+    rules = audit_rules()
+    for i, arg in enumerate(args):
+        path = os.path.abspath(arg)
+        print("%s%s" % ("\n" if i else "", path))
+        print("  AIDE    %s" % aide_path(path))
+        for j, line in enumerate(audit_path(path, rules)):
+            print("  %s %s" % ("auditd " if j == 0 else "       ", line))
+    return 0
+
+
+if __name__ == "__main__":
+    signal.signal(signal.SIGPIPE, signal.SIG_DFL)   # e.g. | head
+    sys.exit(main(sys.argv[1:]))

@@ -6,7 +6,9 @@ plus watches on the files that matter most for an investigation.
 
 ## What is recorded
 
-Search by key: `sudo ausearch -i -k <key>`.
+Search by key: `sudo ausearch -i -k <key>`. Every path with its key, next
+to AIDE's rules: [`watched-paths.md`](watched-paths.md); in a VM,
+`sudo watched <path>` shows the rules that apply to a path.
 
 | Key | What |
 |---|---|

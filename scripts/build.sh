@@ -79,6 +79,10 @@ log "logs:      $LOGDIR/"
 # and cleaning up is done inside the container too.
 in_builder() { BUILDER_NO_BUILD=1 "$REPO_ROOT/docker/run.sh" "$@" </dev/null; }
 
+# docs/watched-paths.md is generated from the AIDE / auditd rule files.
+python3 scripts/watched-paths.py --check \
+  || die "docs/watched-paths.md is out of date: run scripts/watched-paths.py"
+
 log "builder image"
 docker build --network "${BUILDER_NETWORK:-host}" \
   -t "${BUILDER_IMAGE:-ova-templates-builder:latest}" \

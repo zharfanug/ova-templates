@@ -7,8 +7,8 @@ an OVA is only produced when all of them hold. The checks look at the
 image files and, where it matters, the effective configuration (e.g.
 `sshd -T`, `nft -c`, `aide --config-check`, `systemctl is-enabled`).
 
-Debian 13 for VMware has **275 checks**; the Docker template
-(`debian-13-docker`) has **297** (the base checks except "nothing
+Debian 13 for VMware has **277 checks**; the Docker template
+(`debian-13-docker`) has **299** (the base checks except "nothing
 forwarded", plus the [role checks](#role-docker) and its core packages in
 the [release contents](#release-contents)). Sizes below are the defaults
 (`DISK_GB=50`, `SWAP_GB=2`, `ESP_MIB=512`); the checks use the build
@@ -21,7 +21,7 @@ settings. When a check is added to `80-checks.sh`, add it here too.
 | [System and network](#system-and-network) | 15 |
 | [CIS hardening](#cis-hardening) | 53 |
 | [auditd](#auditd) | 28 |
-| [AIDE](#aide) | 16 |
+| [AIDE](#aide) | 18 |
 | [Logs and monitoring](#logs-and-monitoring) | 12 |
 | [SSH](#ssh) | 21 |
 | [Firewall and fail2ban](#firewall-and-fail2ban) | 18 |
@@ -155,6 +155,8 @@ See [`integrity.md`](integrity.md).
 - `aide-firstboot.timer`, `dailyaidecheck.timer` enabled (2)
 - `dm_mod` loaded at boot
 - audit watch on the AIDE config
+- `watched` (which AIDE / auditd rules apply to a path): 0755, Python
+  syntax ok (2)
 
 ## Logs and monitoring
 

@@ -18,13 +18,13 @@
 # Programs
 /usr/bin Full
 /usr/sbin Full
+/usr/local/sbin Full
 # The folder itself without times: "motd --update" (zn-motd) replaces
 # /usr/local/bin/motd with a symlink, changing them. Files added, changed or removed in it are still
 # reported one by one. Must come before the Full line: for the same path
 # AIDE uses the first matching rule.
 /usr/local/bin$ d p+i+n+u+g+acl+xattrs+ftype
 /usr/local/bin Full
-/usr/local/sbin Full
 
 # AIDE configuration and its apt acceptance hook
 /etc/aide Full

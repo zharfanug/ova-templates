@@ -50,8 +50,8 @@ Audit log archives (`/var/log/archives/`) are a folder on `@log`.
 
 The separate mounts follow the CIS benchmark (separate `/home`, `/var`,
 `/var/tmp`, `/var/log`, `/var/log/audit`, `/tmp` with restrictive
-options; `/tmp` as a tmpfs). As subvolumes they share one pool of free space instead of
-fixed partition sizes.
+options; `/tmp` as a tmpfs). The Btrfs subvolumes share one pool of free
+space instead of fixed partition sizes.
 
 ## Effects
 

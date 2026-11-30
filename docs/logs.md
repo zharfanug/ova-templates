@@ -9,10 +9,10 @@
 | file integrity | `/var/log/aide/` ([`integrity.md`](integrity.md)) | per check / accept | 7 checks, accept reports 40 days |
 | performance history | `/var/log/sysstat/` | sysstat | 7 days |
 
-All logs live on their own Btrfs subvolumes (`/var/log`,
-`/var/log/audit`; the audit archives are in `/var/log/archives/` on the
-`/var/log` one; see
-[`disk-layout.md`](disk-layout.md)), mounted `nodev,nosuid,noexec`.
+All logs live on two Btrfs subvolumes of their own, `/var/log` and
+`/var/log/audit` (the audit archives are a folder, `/var/log/archives/`,
+on the `/var/log` one), mounted `nodev,nosuid,noexec`; see
+[`disk-layout.md`](disk-layout.md).
 
 ## Performance history (sysstat)
 

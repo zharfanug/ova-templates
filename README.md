@@ -57,8 +57,10 @@ build start time (`YYYYMMDDhhmm`).
 | Hardening (CIS) | [`docs/hardening.md`](docs/hardening.md) |
 | Auditing (auditd) | [`docs/auditing.md`](docs/auditing.md) |
 | File integrity (AIDE) | [`docs/integrity.md`](docs/integrity.md) |
+| What AIDE and auditd watch, per path | [`docs/watched-paths.md`](docs/watched-paths.md) |
 | Logs, performance history | [`docs/logs.md`](docs/logs.md) |
 | Role: Docker | [`docs/roles/docker.md`](docs/roles/docker.md) |
+| Add-on: devops desktop (post-deploy, Docker template) | [`docs/extras/devops.md`](docs/extras/devops.md) |
 
 ## License
 

@@ -180,6 +180,8 @@ for u in aide-firstboot.timer dailyaidecheck.timer; do
 done
 need "dm_mod loaded at boot" grep -qx dm_mod "$TARGET/etc/modules-load.d/dm_mod.conf"
 need "audit: aide-config watch" grep -q 'dir=/etc/aide -F perm=wa -F key=aide-config' "$TARGET/etc/audit/rules.d/50-template.rules"
+need "watched 0755" test "$(stat -c %a "$TARGET/usr/local/sbin/watched")" = 755
+need "watched: Python syntax" in_chroot python3 -c "import ast; ast.parse(open('/usr/local/sbin/watched').read())"
 
 # --- logs, monitoring -------------------------------------------------------
 need "logrotate: sudo-log valid" in_chroot logrotate -d /etc/logrotate.d/sudo-log
