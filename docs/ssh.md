@@ -22,7 +22,9 @@ ssh -p 10022 admin@<vm>
 
 - Root login is refused (root is locked anyway).
 - No forwarding: `ssh -L`, `-R`, `-D`, `-W` and agent / X11 forwarding are
-  refused ("administratively prohibited").
+  refused ("administratively prohibited"). VS Code Remote-SSH needs local
+  forwarding to the VM itself: the [vscode-remote add-on](extras/vscode-remote.md)
+  allows just that.
 - Strong algorithms only: no CBC ciphers, no SHA-1, UMAC or MD5 MACs, no
   SHA-1 key exchange. Very old clients fail with "Unable to negotiate".
 - Dead connections are dropped after about 15 minutes without an answer

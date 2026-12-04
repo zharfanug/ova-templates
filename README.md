@@ -61,6 +61,7 @@ build start time (`YYYYMMDDhhmm`).
 | Logs, performance history | [`docs/logs.md`](docs/logs.md) |
 | Role: Docker | [`docs/roles/docker.md`](docs/roles/docker.md) |
 | Add-on: devops desktop (post-deploy, Docker template) | [`docs/extras/devops.md`](docs/extras/devops.md) |
+| Add-on: VS Code Remote-SSH access (post-deploy, any template) | [`docs/extras/vscode-remote.md`](docs/extras/vscode-remote.md) |
 
 ## License
 

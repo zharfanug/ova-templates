@@ -152,3 +152,9 @@ auditd rules apply to a path, and `sudo watched` lists all of them.
 Post-deploy script, see [extras/devops.md](extras/devops.md).
 
 No rules of its own: the base rows above apply.
+
+## Add-on vscode-remote (adds, after its install)
+
+Post-deploy script, see [extras/vscode-remote.md](extras/vscode-remote.md).
+
+No rules of its own: the base rows above apply.
