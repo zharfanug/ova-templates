@@ -6,6 +6,28 @@ release can change versions without any change in this repository. The
 same notes are on each [GitHub release](https://github.com/zharfanug/ova-templates/releases),
 with `<ova>.manifest.json` attached.
 
+## v1.5.2 - 2026-12-04
+
+### Contents
+
+| Template | OS | Kernel | docker-ce | containerd.io | docker-buildx-plugin | docker-compose-plugin |
+|---|---|---|---|---|---|---|
+| debian-13-amd64-efi | Debian 13.8 (trixie) | 6.12.118+deb13-amd64 | — | — | — | — |
+| debian-13-docker-amd64-efi | Debian 13.8 (trixie) | 6.12.118+deb13-amd64 | 29.10.1 | 2.4.2 | 0.39.1 | 5.8.1 |
+
+### Version changes since v1.5.1
+
+- debian-13-amd64-efi: no version changes
+- debian-13-docker-amd64-efi: no version changes
+
+### Changes since v1.5.1
+
+- Stage 26: extras: vscode-remote add-on (VS Code Remote-SSH access, local-only SSH forwarding)
+
+Each template's `<ova>.manifest.json` lists these versions.
+
+**Full Changelog**: https://github.com/zharfanug/ova-templates/compare/v1.5.1...v1.5.2
+
 ## v1.5.1 - 2026-11-30
 
 ### Contents
