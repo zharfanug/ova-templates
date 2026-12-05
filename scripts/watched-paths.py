@@ -16,7 +16,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "docs", "watched-paths.md")
 AIDE_DIR = "etc/aide/aide.conf.d"
 AUDIT_DIR = "etc/audit/rules.d"
-VAPP_SEED = "platforms/vmware/rootfs/usr/local/sbin/vapp-seed"
+VAPP_SEED = "os/debian/rootfs/usr/local/sbin/vapp-seed"
 AUDITD_STEP = "os/debian/steps/72-auditd.sh"
 
 PERMS = {"w": "write", "a": "attributes", "x": "run", "r": "read"}

@@ -69,7 +69,7 @@ template_supports "$2" || die "$1 does not support platform '$2'"
 for f in "{REPO}/platforms/$2/ovf/hardware.env" "{REPO}/platforms/$2/$OS/vars.env"; do
   if [ -f "$f" ]; then set -a; . "$f"; set +a; fi
 done
-export OVA_FILE="$(ova_file "$2")" IMAGE_FILE="$(image_file "$2")" SWAP_IMAGE_FILE="$(swap_image_file "$2")"
+export PLATFORM="$2" OVA_FILE="$(ova_file "$2")" IMAGE_FILE="$(image_file "$2")" SWAP_IMAGE_FILE="$(swap_image_file "$2")"
 env -0
 """
     out = subprocess.run(
@@ -210,7 +210,8 @@ def write_manifest(env, img, ova):
     if not contents.is_file():
         die(f"no {contents.name} (build step 79-contents.sh)")
     data = json.loads(contents.read_text())
-    manifest = {"template": data.pop("template"), "version": product_version(env),
+    manifest = {"template": data.pop("template"), "platform": env["PLATFORM"],
+                "version": product_version(env),
                 "ova": ova.name, "build_id": env.get("ID", ""), **data}
     path = ova.with_name(ova.name[:-len(".ova")] + ".manifest.json")
     path.write_text(json.dumps(manifest, indent=2) + "\n")
@@ -279,7 +280,6 @@ def main():
             "default_timezone": env["DEFAULT_TIMEZONE"],
             "product_info_xml": product_info(env),
             "product_version": product_version(env),
-            "release_file": "%s-release" % (env.get("OVA_PREFIX") or "template"),
         }
         product = ovf_dir / "product-section.xml.in"
         values["product_section_xml"] = render(product, values).rstrip("\n") if product.is_file() else ""

@@ -1,5 +1,5 @@
 [Unit]
-Description=Accept AIDE changes made by vapp-seed (vApp account changes)
+Description=Accept AIDE changes made by vapp-seed (account changes from the VM's settings)
 Documentation=file:///usr/local/sbin/aide-accept
 # vapp-seed leaves the flag when it applied a vm_username, vm_password or
 # vm_ssh_key change. A flag file, not a boot target: survives a reboot

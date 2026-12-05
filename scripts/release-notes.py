@@ -63,10 +63,17 @@ def release_manifests(tag, rep):
 
 
 def load(paths):
+    """{template: manifest}; a template has one manifest per platform (same
+    image contents), merged: "platforms" lists them all."""
     manifests = {}
-    for p in paths:
+    for p in sorted(paths):
         m = json.loads(Path(p).read_text())
-        manifests[m["template"]] = m
+        platform = m.get("platform") or "vmware"   # before the qemu platform
+        if m["template"] in manifests:
+            manifests[m["template"]]["platforms"].append(platform)
+        else:
+            m["platforms"] = [platform]
+            manifests[m["template"]] = m
     return manifests
 
 
@@ -95,11 +102,12 @@ def contents_table(manifests):
     core = []
     for m in manifests.values():
         core += [k for k in m.get("core", {}) if k not in core]
-    head = ["Template", "OS", "Kernel"] + core
+    head = ["Template", "Platforms", "Build ID", "OS", "Kernel"] + core
     rows = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
     for name in sorted(manifests):
         m = manifests[name]
-        cells = [name, os_label(m), m.get("kernel", "")]
+        cells = [name, ", ".join(sorted(m.get("platforms", []))), m.get("build_id", ""),
+                 os_label(m), m.get("kernel", "")]
         cells += [short(m.get("core", {}).get(k, "")) or "—" for k in core]
         rows.append("| " + " | ".join(cells) + " |")
     return "\n".join(rows)
@@ -136,7 +144,8 @@ def notes(tag, manifests, prev, before, subjects, rep):
         parts += ["### Changes since %s" % prev, ""]
         parts += ["- %s" % s for s in subjects] or ["- Package updates only."]
         parts.append("")
-    parts.append("Each template's `<ova>.manifest.json` lists these versions.")
+    parts.append("Each file's `.manifest.json` (one per template and platform) lists these "
+                 "versions. A qemu VM shows its build ID in `/etc/zn-release`.")
     if prev:
         parts += ["", "**Full Changelog**: https://github.com/%s/compare/%s...%s" % (rep, prev, tag)]
     return "\n".join(parts) + "\n"

@@ -1,9 +1,11 @@
 # Naming
 
-## OVA files
+## Files
 
 ```
-[<prefix>-]<os>-<ver>[-<role>...]-<arch>-efi-<platform>.ova
+[<prefix>-]<os>-<ver>[-<role>...]-<arch>-efi-vmware.ova          VMware
+[<prefix>-]<os>-<ver>[-<role>...]-<arch>-efi-qemu.qcow2          QEMU / Proxmox: disk 1
+[<prefix>-]<os>-<ver>[-<role>...]-<arch>-efi-qemu-swap.qcow2     QEMU / Proxmox: disk 2 (swap)
 ```
 
 | Part | Example | From |
@@ -13,16 +15,17 @@
 | role | `docker` | template `ROLES` (none for the base image) |
 | arch | `amd64` | template |
 | firmware | `efi` | template (UEFI only) |
-| platform | `vmware` | the platform the OVA is built for |
+| platform | `vmware`, `qemu` | the platform the image is built for ([VMware](platforms/vmware.md), [QEMU / Proxmox](platforms/qemu.md)) |
 
 Examples: `zn-debian-13-amd64-efi-vmware.ova`,
-`zn-debian-13-docker-amd64-efi-vmware.ova` (planned).
+`zn-debian-13-docker-amd64-efi-qemu.qcow2`.
 
-One OVA is built per platform: the image content differs (guest agent,
-first-boot setup), not only the virtual hardware.
+One image is built per platform: the image content differs (guest agent,
+where the VM settings come from), not only the virtual hardware.
 
 Next to each OVA: `<name>.ova.sha256` (checksum) and `<name>.ovf` (the
-descriptor, for inspection).
+descriptor, for inspection); next to each qcow2 disk its `.sha256`. Each
+platform's files have a `<name>.manifest.json` ([`releases.md`](releases.md)).
 
 ## Templates
 
@@ -32,7 +35,7 @@ The file name must match its values (the build stops otherwise). See
 
 ## Product information
 
-Shown when the OVA is imported (`.env`, see
+Shown when the OVA is imported (VMware; `.env`, see
 [`building.md`](building.md#settings-env)):
 
 | Field | Default | Example |

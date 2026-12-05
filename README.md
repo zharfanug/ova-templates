@@ -1,23 +1,24 @@
 # OVA Templates
 
-Hardened virtual machine templates packaged as OVA files, built from
-scratch with plain scripts (no installer, no ovftool).
+Hardened virtual machine templates for VMware (OVA) and QEMU / Proxmox VE
+(qcow2), built from scratch with plain scripts (no installer, no ovftool).
 
 ## Templates
 
-| Template | Platforms | OVA |
+| Template | Platforms | Files |
 |---|---|---|
-| `debian-13-amd64-efi` | vmware | `zn-debian-13-amd64-efi-vmware.ova` |
-| `debian-13-docker-amd64-efi` | vmware | `zn-debian-13-docker-amd64-efi-vmware.ova` ([Docker Engine](docs/roles/docker.md)) |
+| `debian-13-amd64-efi` | vmware, qemu | `zn-debian-13-amd64-efi-vmware.ova`, `zn-debian-13-amd64-efi-qemu.qcow2` (+ `-qemu-swap.qcow2`) |
+| `debian-13-docker-amd64-efi` | vmware, qemu | `zn-debian-13-docker-amd64-efi-vmware.ova`, `zn-debian-13-docker-amd64-efi-qemu.qcow2` (+ `-qemu-swap.qcow2`) ([Docker Engine](docs/roles/docker.md)) |
 
-Planned: Proxmox VE platform, NixOS.
+Planned: NixOS.
 
 What a deployed VM gets:
 
 - Debian 13 on Btrfs subvolumes with CIS mount options (50 GiB disk) and
   swap on a second disk (2 GiB); both grow with their virtual disk.
-- Configured from VM properties at deploy time: host name, domain, time
-  zone, admin account, password, SSH keys, machine identity.
+- Configured from VM properties at deploy time (VMware vApp properties,
+  Proxmox Cloud-Init options): host name, domain, time zone, admin
+  account, password, SSH keys, machine identity.
 - SSH on port 10022, keys only; firewall (nftables) and fail2ban.
 - CIS hardening: kernel and network settings, password rules, lockout,
   sudo logging, umask 027, AppArmor, GRUB password.
@@ -31,7 +32,8 @@ container because it needs loop devices, `mount` and `chroot`).
 
 ```sh
 cp .env.example .env        # optional: branding and defaults
-scripts/build.sh debian-13-amd64-efi vmware
+scripts/build.sh debian-13-amd64-efi            # every platform (vmware, qemu)
+scripts/build.sh debian-13-amd64-efi qemu       # one platform
 ```
 
 Output goes to `build/<ID>/`, logs to `logs/<ID>/`, where `<ID>` is the
@@ -45,6 +47,7 @@ build start time (`YYYYMMDDhhmm`).
 | File and product names | [`docs/naming.md`](docs/naming.md) |
 | Adding templates, roles, platforms | [`docs/adding-a-template.md`](docs/adding-a-template.md) |
 | Importing into vCenter / ESXi, VM properties | [`docs/platforms/vmware.md`](docs/platforms/vmware.md) |
+| Importing into Proxmox VE / QEMU, Cloud-Init settings | [`docs/platforms/qemu.md`](docs/platforms/qemu.md) |
 | First boot, changing properties later | [`docs/first-boot.md`](docs/first-boot.md) |
 | Debian specifics | [`docs/os/debian.md`](docs/os/debian.md) |
 | Disk layout, growing, adding disks | [`docs/disk-layout.md`](docs/disk-layout.md) |

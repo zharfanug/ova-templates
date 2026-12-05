@@ -1,16 +1,16 @@
 # Build checks
 
 What the build verifies in the finished image before it is packaged:
-`os/debian/steps/80-checks.sh` (plus a VMware section) runs these
+`os/debian/steps/80-checks.sh` (with a section per platform) runs these
 checks inside the build, and **any failed check stops the build**, so
-an OVA is only produced when all of them hold. The checks look at the
+an OVA or qcow2 disk is only produced when all of them hold. The checks look at the
 image files and, where it matters, the effective configuration (e.g.
 `sshd -T`, `nft -c`, `aide --config-check`, `systemctl is-enabled`).
 
-Debian 13 for VMware has **277 checks**; the Docker template
-(`debian-13-docker`) has **299** (the base checks except "nothing
-forwarded", plus the [role checks](#role-docker) and its core packages in
-the [release contents](#release-contents)). Sizes below are the defaults
+Debian 13 for VMware has **279 checks**, for QEMU **281**; the Docker
+template (`debian-13-docker`) has **301** (VMware) / **303** (QEMU) (the
+base checks except "nothing forwarded", plus the [role checks](#role-docker)
+and its core packages in the [release contents](#release-contents)). Sizes below are the defaults
 (`DISK_GB=50`, `SWAP_GB=2`, `ESP_MIB=512`); the checks use the build
 settings. When a check is added to `80-checks.sh`, add it here too.
 
@@ -26,7 +26,9 @@ settings. When a check is added to `80-checks.sh`, add it here too.
 | [SSH](#ssh) | 21 |
 | [Firewall and fail2ban](#firewall-and-fail2ban) | 18 |
 | [Banners and MOTD](#banners-and-motd) | 14 |
-| [Platform: VMware](#platform-vmware) | 16 |
+| [Platform: VM settings](#platform-vm-settings) | 16 |
+| [Platform: VMware](#platform-vmware) | 2 (VMware only) |
+| [Platform: QEMU](#platform-qemu) | 4 (QEMU only) |
 | [Common packages and tools](#common-packages-and-tools) | 36 |
 | [Roles](#roles) | 1 (base) / 22 (docker) |
 | [Release contents](#release-contents) | 1 (base) / 2 (docker) |
@@ -214,24 +216,41 @@ See [`ssh.md`](ssh.md).
   installer's exact content, `motd` linked to the script (5)
 - `wget` installed (used by zn-motd)
 
-## Platform: VMware
+## Platform: VM settings
 
-See [`platforms/vmware.md`](platforms/vmware.md) and
-[`first-boot.md`](first-boot.md).
+Both platforms; see [`first-boot.md`](first-boot.md).
 
-- `vmware-rpctool` installed
 - `cloud-init` installed
 - `vapp-seed`: executable, compiles (2)
+- `vapp-seed` reads the platform's settings (`/etc/vapp-seed/source`:
+  `ovf-env` on VMware, `cidata` on QEMU)
 - `aide-vapp-accept.timer`, `vapp-seed-recheck.timer` enabled (2)
 - audit rules load after `vapp-seed`
 - `vapp-seed.service` enabled
 - cloud-init datasource `NoCloud`; `ds-identify` policy enabled (2)
 - `vapp-seed` defaults match the build settings (domain, user, time
   zone)
-- `vapp-seed` release file settings match the build (template name,
-  `/etc/<prefix>-release`, variable prefix)
 - the default time zone exists
 - installed: `growpart`, `sudo`, `ssh-keygen` (host keys) (3)
+- release file `/etc/<prefix>-release`: template, target version, build
+  ID ([`releases.md`](releases.md#version-in-a-deployed-vm))
+
+## Platform: VMware
+
+See [`platforms/vmware.md`](platforms/vmware.md).
+
+- `vmware-rpctool` installed
+- `vapp-seed` runs on VMware only (`ConditionVirtualization=vmware`)
+
+## Platform: QEMU
+
+See [`platforms/qemu.md`](platforms/qemu.md).
+
+- `qemu-guest-agent` installed
+- `vapp-seed` runs on KVM / QEMU, after udev has probed the devices (the
+  cloud-init drive)
+- cloud-init does not read the cloud-init drive itself (`fs_label: null`)
+- cloud-init applies the network settings on every boot
 
 ## Common packages and tools
 

@@ -17,7 +17,7 @@ load_env() {
   # Environment variables win over .env (CI sets e.g. PRODUCT_VERSION).
   local v saved=()
   for v in PRODUCT_NAME PRODUCT_VERSION VENDOR PRODUCT_URL VENDOR_URL \
-           OVA_PREFIX DEFAULT_DOMAIN DEFAULT_USERNAME DEFAULT_TIMEZONE; do
+           OVA_PREFIX DEFAULT_DOMAIN DEFAULT_USERNAME DEFAULT_TIMEZONE TARGET_VERSION; do
     [ -n "${!v+set}" ] && saved+=("$v=${!v}")
   done
   if [ -f "$REPO_ROOT/.env" ]; then
@@ -98,3 +98,23 @@ template_supports() {
 image_file() { printf '%s-%s.img\n' "$IMAGE_NAME" "$1"; }
 swap_image_file() { printf '%s-%s-swap.img\n' "$IMAGE_NAME" "$1"; }
 ova_file()   { printf '%s%s-%s.ova\n' "${OVA_PREFIX:+$OVA_PREFIX-}" "$IMAGE_NAME" "$1"; }
+qcow2_file() { printf '%s%s-%s.qcow2\n' "${OVA_PREFIX:+$OVA_PREFIX-}" "$IMAGE_NAME" "$1"; }
+qcow2_swap_file() { printf '%s%s-%s-swap.qcow2\n' "${OVA_PREFIX:+$OVA_PREFIX-}" "$IMAGE_NAME" "$1"; }
+
+# How a platform is published (platforms/<platform>/platform.env FORMAT):
+# ova (scripts/make-ova.py) or qcow2 (scripts/make-qcow2.py).
+platform_format() {
+  local f="$REPO_ROOT/platforms/$1/platform.env"
+  [ -f "$f" ] || die "no platforms/$1/platform.env"
+  # shellcheck disable=SC1090
+  ( . "$f"; case "${FORMAT:-}" in ova|qcow2) echo "$FORMAT" ;; *) exit 1 ;; esac ) \
+    || die "platforms/$1/platform.env: FORMAT must be ova or qcow2"
+}
+
+# The published file(s) of one platform, one per line.
+output_files() {
+  case "$(platform_format "$1")" in
+    ova) ova_file "$1" ;;
+    qcow2) qcow2_file "$1"; qcow2_swap_file "$1" ;;
+  esac
+}

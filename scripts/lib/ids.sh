@@ -26,10 +26,10 @@ list_builds() {
   done | sort -r
 }
 
-# A build is finished when it produced at least one OVA.
+# A build is finished when it produced at least one OVA or qcow2 disk.
 is_finished() {
   local f
-  for f in "$REPO_ROOT/build/$1"/*.ova; do
+  for f in "$REPO_ROOT/build/$1"/*.ova "$REPO_ROOT/build/$1"/*.qcow2; do
     [ -f "$f" ] && return 0
   done
   return 1

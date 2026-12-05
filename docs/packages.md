@@ -14,7 +14,7 @@ needs under its own name). Platforms and roles add their own.
 
 | Template | Package lists |
 |---|---|
-| `debian-13-amd64-efi` | [Common](#common-every-os) + [Debian 13 base](#debian-13-base) + [VMware platform](#vmware-platform) |
+| `debian-13-amd64-efi` | [Common](#common-every-os) + [Debian 13 base](#debian-13-base) + the platform's ([VMware](#vmware-platform) or [QEMU](#qemu-platform)) |
 | `debian-13-docker-amd64-efi` | the same + [Docker role](#docker-role) |
 
 When a package list changes, update this page too.
@@ -113,6 +113,16 @@ under Debian-specific names.
 | Package | Purpose |
 |---|---|
 | `open-vm-tools` | VMware guest agent; reads the VM properties |
+| `cloud-init` | applies the first-boot settings ([`first-boot.md`](first-boot.md)) |
+| `cloud-guest-utils` | `growpart`: grows the root partition when the disk grows |
+
+## QEMU platform
+
+`platforms/qemu/debian/packages.list`
+
+| Package | Purpose |
+|---|---|
+| `qemu-guest-agent` | QEMU guest agent: IP addresses in Proxmox, clean shutdown, consistent backups (fsfreeze) |
 | `cloud-init` | applies the first-boot settings ([`first-boot.md`](first-boot.md)) |
 | `cloud-guest-utils` | `growpart`: grows the root partition when the disk grows |
 

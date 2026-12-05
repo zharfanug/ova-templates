@@ -1,7 +1,7 @@
 [Unit]
-Description=Write cloud-init seed from vApp properties
+Description=Write cloud-init seed from the VM's settings (vApp properties or cloud-init drive)
 Documentation=file:///usr/local/sbin/vapp-seed
-ConditionVirtualization=vmware
+# Platform: ConditionVirtualization (and ordering) in vapp-seed.service.d/.
 # Every boot, before cloud-init picks a datasource. The seed lives in /var,
 # a separate Btrfs subvolume, so wait for it to be mounted.
 DefaultDependencies=no

@@ -1,18 +1,23 @@
 # First boot and VM properties
 
-How a deployed VM configures itself from its VM properties (vApp, see
-[`platforms/vmware.md`](platforms/vmware.md)), and what happens when they
-change later.
+How a deployed VM configures itself from its VM properties, and what
+happens when they change later. On VMware the properties are vApp
+properties ([`platforms/vmware.md`](platforms/vmware.md)); on QEMU /
+Proxmox the VM's Cloud-Init options, which work the same way under the
+same names (`vm_hostname`, `vm_username`, ...; mapping and differences in
+[`platforms/qemu.md`](platforms/qemu.md#vm-settings-cloud-init)).
 
 ## Every boot
 
 1. `vapp-seed.service` runs early, before cloud-init. It reads the VM
-   properties from VMware Tools (`guestinfo.ovfEnv`), validates all of
-   them and writes a cloud-init seed (`/var/lib/cloud/seed/nocloud/`).
-2. cloud-init applies the seed.
+   properties (VMware: from VMware Tools, `guestinfo.ovfEnv`; QEMU: from
+   the cloud-init drive), validates all of them and writes a cloud-init
+   seed (`/var/lib/cloud/seed/nocloud/`).
+2. cloud-init applies the seed (on QEMU it never reads the cloud-init
+   drive itself).
 
-`vapp-seed` also writes the template name and version
-(`template_version`, read only) to `/etc/zn-release` every boot; see
+`/etc/zn-release` (template, version, build ID) is written at build and
+not changed by the VM settings; see
 [`releases.md`](releases.md#version-in-a-deployed-vm).
 
 If any property is invalid, `vapp-seed` logs every problem and changes
@@ -31,7 +36,8 @@ cloud-init:
 - sets the hostname and FQDN (`vm_hostname`.`vm_domain`) and
   `/etc/hosts`;
 - configures the first network interface with DHCP, IPv4 only (see
-  [`network.md`](network.md));
+  [`network.md`](network.md)); on QEMU the drive's IP config instead
+  (DHCP or a static address), applied again on every boot;
 - generates the SSH host keys.
 
 `vapp-seed` sets the time zone (`vm_timezone`) and the GRUB password

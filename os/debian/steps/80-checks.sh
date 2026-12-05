@@ -264,37 +264,58 @@ need "zn-motd login shim runs the script as a child (installer layout)" \
 need "motd -> zn-motd" test "$(readlink "$TARGET/usr/local/bin/motd")" = /etc/profile.d/.zn-motd.sh
 need "wget installed (zn-motd)" test -x "$TARGET/usr/bin/wget"
 
-# --- platform: vmware -------------------------------------------------------
-if [ "$PLATFORM" = vmware ]; then
-  need "vmware-rpctool installed" test -x "$TARGET/usr/bin/vmware-rpctool"
-  need "cloud-init installed" test -x "$TARGET/usr/bin/cloud-init"
-  need "vapp-seed executable" test -x "$TARGET/usr/local/sbin/vapp-seed"
-  need "vapp-seed compiles" in_chroot python3 -c \
-    'import ast,sys; ast.parse(open("/usr/local/sbin/vapp-seed").read())'
-  need "aide-vapp-accept.timer enabled" \
-    test "$(in_chroot systemctl is-enabled aide-vapp-accept.timer 2>/dev/null)" = enabled
-  need "vapp-seed-recheck.timer enabled" \
-    test "$(in_chroot systemctl is-enabled vapp-seed-recheck.timer 2>/dev/null)" = enabled
-  need "audit rules load after vapp-seed" \
-    grep -qx 'After=vapp-seed.service' "$TARGET/etc/systemd/system/audit-rules.service.d/50-after-vapp-seed.conf"
-  need "vapp-seed.service enabled" \
-    test -L "$TARGET/etc/systemd/system/sysinit.target.wants/vapp-seed.service"
-  need "cloud-init datasource NoCloud" \
-    grep -q '^datasource_list: \[ NoCloud, None \]' "$TARGET/etc/cloud/cloud.cfg.d/90-vapp-seed.cfg"
-  need "ds-identify policy enabled" grep -q '^policy: enabled' "$TARGET/etc/cloud/ds-identify.cfg"
-  need "vapp-seed defaults match the build settings" in_chroot python3 -c "
+# --- platform: VM settings (vapp-seed, both platforms) ----------------------
+case "$PLATFORM" in vmware) seed_source=ovf-env ;; qemu) seed_source=cidata ;; *) seed_source="" ;; esac
+need "cloud-init installed" test -x "$TARGET/usr/bin/cloud-init"
+need "vapp-seed executable" test -x "$TARGET/usr/local/sbin/vapp-seed"
+need "vapp-seed compiles" in_chroot python3 -c \
+  'import ast,sys; ast.parse(open("/usr/local/sbin/vapp-seed").read())'
+need "vapp-seed reads the $PLATFORM settings ($seed_source)" \
+  test "$(cat "$TARGET/etc/vapp-seed/source" 2>/dev/null)" = "$seed_source"
+need "aide-vapp-accept.timer enabled" \
+  test "$(in_chroot systemctl is-enabled aide-vapp-accept.timer 2>/dev/null)" = enabled
+need "vapp-seed-recheck.timer enabled" \
+  test "$(in_chroot systemctl is-enabled vapp-seed-recheck.timer 2>/dev/null)" = enabled
+need "audit rules load after vapp-seed" \
+  grep -qx 'After=vapp-seed.service' "$TARGET/etc/systemd/system/audit-rules.service.d/50-after-vapp-seed.conf"
+need "vapp-seed.service enabled" \
+  test -L "$TARGET/etc/systemd/system/sysinit.target.wants/vapp-seed.service"
+need "cloud-init datasource NoCloud" \
+  grep -q '^datasource_list: \[ NoCloud, None \]' "$TARGET/etc/cloud/cloud.cfg.d/90-vapp-seed.cfg"
+need "ds-identify policy enabled" grep -q '^policy: enabled' "$TARGET/etc/cloud/ds-identify.cfg"
+need "vapp-seed defaults match the build settings" in_chroot python3 -c "
 import json, sys
 d = json.load(open('/etc/vapp-seed/defaults.json'))
 sys.exit(d != {'vm_domain': '$DEFAULT_DOMAIN', 'vm_username': '$DEFAULT_USERNAME', 'vm_timezone': '$DEFAULT_TIMEZONE'})"
-  need "vapp-seed release file settings match the build (template, prefix)" in_chroot python3 -c "
-import json, re, sys
-r = json.load(open('/etc/vapp-seed/release.json'))
-p = '${OVA_PREFIX:-template}'
-sys.exit(r != {'template': '$TEMPLATE', 'file': '/etc/' + p + '-release', 'prefix': re.sub('[^A-Z0-9]', '_', p.upper())})"
-  need "default time zone $DEFAULT_TIMEZONE exists" test -f "$TARGET/usr/share/zoneinfo/$DEFAULT_TIMEZONE"
-  need "growpart installed" test -x "$TARGET/usr/bin/growpart"
-  need "sudo installed" test -x "$TARGET/usr/bin/sudo"
-  need "ssh-keygen installed (host keys)" test -x "$TARGET/usr/bin/ssh-keygen"
+need "default time zone $DEFAULT_TIMEZONE exists" test -f "$TARGET/usr/share/zoneinfo/$DEFAULT_TIMEZONE"
+need "growpart installed" test -x "$TARGET/usr/bin/growpart"
+need "sudo installed" test -x "$TARGET/usr/bin/sudo"
+need "ssh-keygen installed (host keys)" test -x "$TARGET/usr/bin/ssh-keygen"
+rel_prefix="${OVA_PREFIX:-template}"
+rel_var="$(printf '%s' "$rel_prefix" | tr '[:lower:]' '[:upper:]' | tr -c 'A-Z0-9' '_')"
+rel_want="$(printf '%s_TEMPLATE="%s"\n' "$rel_var" "$TEMPLATE"
+            [ -z "${TARGET_VERSION:-}" ] || printf '%s_VERSION="%s"\n' "$rel_var" "$TARGET_VERSION"
+            printf '%s_BUILD="%s"' "$rel_var" "$ID")"
+need "release file /etc/$rel_prefix-release: template, version ${TARGET_VERSION:-(none)}, build $ID" \
+  test "$(cat "$TARGET/etc/$rel_prefix-release")" = "$rel_want"
+
+# --- platform: vmware -------------------------------------------------------
+if [ "$PLATFORM" = vmware ]; then
+  need "vmware-rpctool installed" test -x "$TARGET/usr/bin/vmware-rpctool"
+  need "vapp-seed runs on VMware only" grep -qx 'ConditionVirtualization=vmware' \
+    "$TARGET/etc/systemd/system/vapp-seed.service.d/10-vmware.conf"
+fi
+
+# --- platform: qemu ---------------------------------------------------------
+if [ "$PLATFORM" = qemu ]; then
+  need "qemu-guest-agent installed" test -x "$TARGET/usr/sbin/qemu-ga"
+  need "vapp-seed runs on KVM / QEMU, after udev probed the devices" sh -c "
+    f='$TARGET/etc/systemd/system/vapp-seed.service.d/10-qemu.conf'
+    grep -qx 'ConditionVirtualization=|kvm' \"\$f\" && grep -qx 'After=systemd-udev-trigger.service' \"\$f\""
+  need "cloud-init does not read the cloud-init drive itself (fs_label: null)" \
+    grep -Eq '^ +fs_label: null$' "$TARGET/etc/cloud/cloud.cfg.d/90-vapp-seed.cfg"
+  need "cloud-init applies the network settings every boot" \
+    grep -Eq '^ +when: \[ boot-new-instance, boot \]$' "$TARGET/etc/cloud/cloud.cfg.d/90-vapp-seed.cfg"
 fi
 
 # --- common packages and tools ----------------------------------------------

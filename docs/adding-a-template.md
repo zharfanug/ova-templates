@@ -11,7 +11,8 @@
 | `os/<os>/steps/NN-*.sh` | build steps for the OS, run in order |
 | `os/<os>/rootfs/` | files copied into every image of that OS |
 | `os/<os>/contents.py` | reads OS release, kernel and core package versions from a finished image (release manifest, [`releases.md`](releases.md)) |
-| `platforms/<platform>/ovf/` | OVF descriptor template and hardware settings |
+| `platforms/<platform>/platform.env` | `FORMAT`: `ova` or `qcow2` |
+| `platforms/<platform>/ovf/` | OVF descriptor template and hardware settings (OVA only) |
 | `platforms/<platform>/<os>/vars.env`, `packages.list`, `steps/` | what the platform adds for that OS (guest agent, first-boot setup) |
 | `platforms/<platform>/rootfs/` | files the platform adds |
 | `roles/<role>/<os>/` | what a role adds: `packages.list`, `rootfs/`, `apt-sources.sh`, `steps/`, `checks.sh`, `manifest.list` (below; example: `roles/docker/`) |
@@ -33,7 +34,7 @@ executable in the repository); steps set other modes.
    ARCH=amd64
    FIRMWARE=efi
    ROLES="docker"          # space-separated, applied in order
-   PLATFORMS="vmware"
+   PLATFORMS="vmware qemu"
    DISK_GB=50              # disk 1: ESP + Btrfs (GiB)
    SWAP_GB=2               # disk 2: swap (GiB)
    ESP_MIB=512
@@ -65,11 +66,13 @@ previous release), then a template for it. Check the build checks in
 
 ## A new platform
 
-Add `platforms/<platform>/` with an OVF template (`ovf/`), the
-platform's packages and steps per OS (`<os>/`), and its files
-(`rootfs/`). Then list the platform in the template's `PLATFORMS`.
-`scripts/make-ova.py` validates every descriptor against the DMTF OVF
-schema.
+Add `platforms/<platform>/` with `platform.env` (`FORMAT=ova` or
+`qcow2`), an OVF template (`ovf/`, OVA only), the platform's packages and
+steps per OS (`<os>/`), and its files (`rootfs/`). Then list the platform
+in the template's `PLATFORMS`. `scripts/make-ova.py` validates every
+descriptor against the DMTF OVF schema. The platform step tells
+`vapp-seed` where the VM settings come from (`/etc/vapp-seed/source`:
+`ovf-env` or `cidata`).
 
 ## Build checks
 

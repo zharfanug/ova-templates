@@ -15,7 +15,7 @@ builder image, built automatically from `docker/Dockerfile`.
 ```sh
 cp .env.example .env                          # optional
 scripts/build.sh debian-13-amd64-efi          # all platforms of the template
-scripts/build.sh debian-13-amd64-efi vmware   # one platform
+scripts/build.sh debian-13-amd64-efi qemu     # one platform (vmware, qemu)
 ```
 
 `<template>` is a file in `templates/` without `.env`.
@@ -27,16 +27,16 @@ Each run gets an ID from its start time, `YYYYMMDDhhmm` (also the
 
 | Path | Contents |
 |---|---|
-| `build/<ID>/` | per platform: raw images (`.img`, `-swap.img`), image contents (`.contents.json`), OVA (`.ova`), its checksum (`.ova.sha256`), the OVF descriptor (`.ovf`, for inspection) and the manifest (`.manifest.json`, [`releases.md`](releases.md)) |
+| `build/<ID>/` | per platform: raw images (`.img`, `-swap.img`), image contents (`.contents.json`), the manifest (`.manifest.json`, [`releases.md`](releases.md)) and the published files: vmware an OVA (`.ova`), its checksum (`.ova.sha256`) and the OVF descriptor (`.ovf`, for inspection); qemu two qcow2 disks (`.qcow2`, `-swap.qcow2`) with their checksums |
 | `logs/<ID>/build.log` | summary of the run |
 | `logs/<ID>/image-<platform>.log` | full log of the image build |
-| `logs/<ID>/ova-<platform>.log` | OVA packaging |
+| `logs/<ID>/ova-<platform>.log`, `qcow2-<platform>.log` | OVA / qcow2 packaging |
 | `logs/<ID>/docker-build.log` | builder image |
 | `logs/<ID>/prune.log`, `cleanup.log` | pruned builds, loop devices released after a failure |
 
 Logs are never deleted by the scripts. Old build folders are pruned at
 the start of each build: the 3 newest builds and the 2 newest finished
-builds (with an OVA) are kept.
+builds (with an OVA or qcow2 disk) are kept.
 
 To reuse an existing build folder instead of starting a new one:
 
@@ -56,7 +56,8 @@ out (or, for `OVA_PREFIX`, gives names without a prefix).
 | Variable | Default | Used for |
 |---|---|---|
 | `PRODUCT_NAME` | `ZN {os} {ver} {role} Template` | product name shown on import; `{os}`, `{ver}`, `{role}` filled per template (`ZN Debian 13 Template`) |
-| `PRODUCT_VERSION` | `1.0.0.{timestamp}` | product version; `{timestamp}` = build ID (start time, `YYYYMMDDhhmm`) |
+| `PRODUCT_VERSION` | `1.0.0.{timestamp}` | product version shown on import (OVA); `{timestamp}` = build ID (start time, `YYYYMMDDhhmm`); a release sets it to its version |
+| `TARGET_VERSION` | latest `vX.Y.Z` tag + 1 patch | the release this build is for, baked into the image (`/etc/zn-release`, [`releases.md`](releases.md#version-in-a-deployed-vm)); none without tags |
 | `VENDOR` | `zharfanug` | vendor shown on import |
 | `PRODUCT_URL` | `https://github.com/zharfanug/ova-templates` | product link |
 | `VENDOR_URL` | `https://github.com/zharfanug` | vendor link |
@@ -105,9 +106,13 @@ Builder settings (environment variables):
    | `77-roles` | each role's steps (`roles/<role>/<os>/steps/`; role apt sources run in `30-packages`) |
    | `80-checks` | build checks |
    | `90-cleanup` | per-VM identity removed (machine-id, host keys), free space discarded |
-3. `scripts/make-ova.py` (builder) converts the image to a VMDK, writes
-   the OVF from `platforms/<platform>/ovf/`, validates it against the
-   DMTF OVF 1.1 schema (`scripts/schemas/ovf/`) and packs the OVA.
+3. Packaging, by the platform's `FORMAT` (`platforms/<platform>/platform.env`):
+   - `ova`: `scripts/make-ova.py` (builder) converts the image to a VMDK,
+     writes the OVF from `platforms/<platform>/ovf/`, validates it against
+     the DMTF OVF 1.1 schema (`scripts/schemas/ovf/`) and packs the OVA;
+   - `qcow2`: `scripts/make-qcow2.py` (builder) converts both disks to
+     compressed qcow2 and compares them with the raw images
+     (`qemu-img compare`).
 
 The builder runs as a privileged container with the host's `/dev`
 mounted: building a disk image needs loop devices, partition mappings,

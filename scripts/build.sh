@@ -1,22 +1,26 @@
 #!/usr/bin/env bash
-# Build OVAs for one template.
+# Build one template: an OVA (vmware) or qcow2 disks (qemu) per platform.
 #
 # Usage: scripts/build.sh <template> [platform...]
 #   <template>  name of a file in templates/ without .env,
 #               e.g. debian-13-amd64-efi
-#   platform    vmware, proxmox, ... (default: every platform in the
-#               template's PLATFORMS)
+#   platform    vmware, qemu (default: every platform in the template's
+#               PLATFORMS)
 #
 # Each run gets an ID (YYYYMMDDhhmm, start time):
-#   build/<ID>/  images and OVAs
+#   build/<ID>/  images, OVAs and qcow2 disks
 #   logs/<ID>/   all logs (never deleted by this script)
 #
 # At the start, old build folders are pruned: the 3 newest builds and the
-# 2 newest finished ones (with an OVA) are kept.
+# 2 newest finished ones (with an OVA or qcow2 disk) are kept.
 #
 # Environment:
 #   ID=<YYYYMMDDhhmm>  reuse an existing build/<ID>/ and logs/<ID>/
 #                      instead of starting a new run
+#   TARGET_VERSION=X.Y.Z  the release this build is for, baked into the
+#                      image (/etc/<prefix>-release, manifest); default:
+#                      the latest vX.Y.Z tag + 1 patch (none without tags).
+#                      A release must use this version (docs/releases.md).
 
 # shellcheck source-path=SCRIPTDIR
 set -euo pipefail
@@ -63,6 +67,23 @@ fi
 # The ID is also {timestamp} in PRODUCT_VERSION (same for every platform).
 export ID
 
+# Target version: given, or the next patch after the latest release tag
+# reachable from this commit.
+if [ -n "${TARGET_VERSION:-}" ]; then
+  [[ "$TARGET_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] \
+    || die "TARGET_VERSION must be X.Y.Z, got '$TARGET_VERSION'"
+else
+  latest="$(git -C "$REPO_ROOT" tag --list 'v[0-9]*.[0-9]*.[0-9]*' --merged HEAD 2>/dev/null \
+            | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sed 's/^v//' | sort -V | tail -n1 || true)"
+  if [ -n "$latest" ]; then
+    IFS=. read -r maj min pat <<< "$latest"
+    TARGET_VERSION="$maj.$min.$((pat + 1))"
+  else
+    TARGET_VERSION=""
+  fi
+fi
+export TARGET_VERSION
+
 LOGDIR="logs/$ID"
 OUTDIR="build/$ID"
 mkdir -p "$LOGDIR" "$OUTDIR"
@@ -72,6 +93,7 @@ exec > >(tee -a "$LOGDIR/build.log") 2>&1
 log "template:  $template"
 log "platforms: ${platforms[*]}"
 log "ID:        $ID"
+log "target:    ${TARGET_VERSION:-none (no release tag found; set TARGET_VERSION)}"
 log "output:    $OUTDIR/"
 log "logs:      $LOGDIR/"
 
@@ -139,22 +161,22 @@ fail() {
 
 for p in "${platforms[@]}"; do
   img="$(image_file "$p")"
-  ova="$(ova_file "$p")"
+  format="$(platform_format "$p")"
 
   log "[$p] image -> $OUTDIR/$img"
   in_builder scripts/build-image.sh "$template" "$p" "$OUTDIR" \
     > "$LOGDIR/image-$p.log" 2>&1 \
     || fail "[$p] image" "$LOGDIR/image-$p.log"
 
-  log "[$p] ova -> $OUTDIR/$ova"
-  in_builder python3 scripts/make-ova.py "$template" "$p" "$OUTDIR" \
-    > "$LOGDIR/ova-$p.log" 2>&1 \
-    || fail "[$p] ova" "$LOGDIR/ova-$p.log"
+  log "[$p] $format -> $OUTDIR/$(output_files "$p" | head -n1)"
+  in_builder python3 "scripts/make-$format.py" "$template" "$p" "$OUTDIR" \
+    > "$LOGDIR/$format-$p.log" 2>&1 \
+    || fail "[$p] $format" "$LOGDIR/$format-$p.log"
 done
 
 give_back
 
 log "done"
 for p in "${platforms[@]}"; do
-  log "  $OUTDIR/$(ova_file "$p")"
+  while read -r f; do log "  $OUTDIR/$f"; done < <(output_files "$p")
 done

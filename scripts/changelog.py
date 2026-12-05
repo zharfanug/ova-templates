@@ -24,7 +24,7 @@ Every release with what is inside each template (OS, kernel, core
 packages) and what changed. Builds always take the latest packages, so a
 release can change versions without any change in this repository. The
 same notes are on each [GitHub release](https://github.com/zharfanug/ova-templates/releases),
-with `<ova>.manifest.json` attached.
+with a `.manifest.json` per template and platform attached.
 """
 SECTION = re.compile(r"^## (v\d+\.\d+\.\d+)\b", re.M)
 

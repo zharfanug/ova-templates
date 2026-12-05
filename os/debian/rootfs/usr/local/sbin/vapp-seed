@@ -1,10 +1,17 @@
 #!/usr/bin/python3
-"""Turn the VM's vApp properties into a cloud-init NoCloud seed.
+"""Turn the VM's settings into a cloud-init NoCloud seed.
 
-Runs every boot from vapp-seed.service, before cloud-init. vCenter delivers
-the vApp properties as an OVF environment XML document in guestinfo.ovfEnv.
+Runs every boot from vapp-seed.service, before cloud-init. Where the
+settings come from depends on the platform (/etc/vapp-seed/source, written
+at build):
+
+  ovf-env  VMware: vCenter delivers the vApp properties as an OVF
+           environment XML document in guestinfo.ovfEnv.
+  cidata   QEMU / KVM (Proxmox VE): the VM's cloud-init drive (label
+           cidata, NoCloud), read as described under "cloud-init drive".
+
 This validates them and writes /var/lib/cloud/seed/nocloud/; cloud-init
-does the rest.
+does the rest (it never reads the cloud-init drive itself).
 
   vm_uuid      UUIDv7, used as the cloud-init instance-id. A new value makes
                cloud-init treat the VM as a new instance.
@@ -67,17 +74,35 @@ The GRUB superuser password (editing boot entries, GRUB console) is the
 last 12 characters of vm_uuid: set on first boot and on every vm_uuid change
 (/etc/grub.d/01_password, update-grub). Normal boots need no password.
 
-The template version comes from the hidden vApp property template_version
-(not user-configurable; the OVA's product version). Every boot it is
-written with the template name to /etc/<prefix>-release, e.g.
-/etc/zn-release (ZN_TEMPLATE=..., ZN_VERSION=...); the name, prefix and
-template are in /etc/vapp-seed/release.json (build). A missing or invalid
-value leaves the file as it is.
+cloud-init drive (cidata): the same settings, taken from the drive Proxmox
+writes from the VM's Cloud-Init options:
+  vm_uuid      the VM's SMBIOS UUID (/sys/class/dmi/id/product_uuid; Proxmox
+               makes a new one for a clone), any UUID version
+  vm_hostname  user-data hostname (the VM name); a name with dots is split
+               into host name and domain
+  vm_domain    the FQDN's domain (user-data fqdn), else the first search
+               domain of network-config (searchdomain)
+  vm_username  user-data user (ciuser)
+  vm_password  user-data password (cipassword): a crypt hash, used as is;
+               unset -> last 12 characters of vm_uuid
+  vm_ssh_key   user-data ssh_authorized_keys (sshkeys)
+  vm_timezone  vendor-data timezone (optional vendor snippet), else default
+  network      network-config (ipconfig0.., nameserver): each NIC matched by
+               MAC to its name here, IPv6 entries dropped (IPv6 is off),
+               none usable -> DHCPv4. cloud-init renders it every boot
+               (cloud.cfg.d), so a change applies at the next start. A
+               static address also gets /etc/resolv.conf from it.
+A drive that can't be found or read is an error like an empty ovfEnv.
+
+The release file /etc/<prefix>-release (template, target version, build
+ID) is written at build (os/debian/steps/78-release.sh); vapp-seed leaves
+it alone.
 """
 
 import base64
 import binascii
 import grp
+import ipaddress
 import json
 import os
 import pwd
@@ -96,8 +121,7 @@ NET_CLASS_DIR = "/sys/class/net"
 CLOUD_INIT_CACHE = "/var/lib/cloud/instance/obj.pkl"
 STATE_FILE = "/var/lib/vapp-seed/state.json"
 DEFAULTS_FILE = "/etc/vapp-seed/defaults.json"
-RELEASE_SETTINGS = "/etc/vapp-seed/release.json"
-TEMPLATE_VERSION = re.compile(r"[0-9A-Za-z][0-9A-Za-z.+~_-]{0,63}")
+SOURCE_FILE = "/etc/vapp-seed/source"
 
 ZONEINFO = "/usr/share/zoneinfo"
 LOCALTIME = "/etc/localtime"
@@ -130,11 +154,22 @@ GRUB_PASSWORD_SCRIPT = "/etc/grub.d/01_password"
 GRUB_CFG = "/boot/grub/grub.cfg"
 
 OVF_ENV_NS = "http://schemas.dmtf.org/ovf/environment/1"
+
+# cloud-init drive (QEMU / KVM).
+CIDATA_LABEL = "cidata"
+CIDATA_MOUNT = "/run/vapp-seed/cidata"
+SMBIOS_UUID = "/sys/class/dmi/id/product_uuid"
+RESOLV_CONF = "/etc/resolv.conf"
+# Names in log messages, per source.
+SOURCE_NAMES = {"ovf-env": "vApp properties", "cidata": "cloud-init drive settings"}
 FIELDS = ("vm_uuid", "vm_hostname", "vm_domain", "vm_timezone",
           "vm_username", "vm_password", "vm_ssh_key")
 BUILTIN_DEFAULTS = {"vm_domain": "example.com", "vm_username": "admin",
                     "vm_timezone": "UTC"}
 
+UUID_ANY = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+# A crypt(3) hash as Proxmox puts it in user-data ($5$ SHA-256 today).
+CRYPT_HASH = re.compile(r"\$(?:1|5|6|y|2[aby])\$[./0-9A-Za-z$=,]{8,}")
 UUID7 = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}")
 LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?"
 HOSTNAME = re.compile(LABEL)
@@ -187,6 +222,233 @@ def parse_properties(xml_text):
     return props
 
 
+def platform_source():
+    """ovf-env (VMware) or cidata (QEMU / KVM), from the build."""
+    try:
+        with open(SOURCE_FILE) as f:
+            source = f.read().strip()
+    except FileNotFoundError:
+        return "ovf-env"
+    return source if source in SOURCE_NAMES else "ovf-env"
+
+
+def find_cidata(timeout=20):
+    """Device of the cloud-init drive (label cidata), or None. udev may
+    still be probing devices this early in the boot: wait a little."""
+    subprocess.run(["udevadm", "settle", "--timeout=10"], capture_output=True)
+    end = time.monotonic() + timeout
+    while True:
+        for label in (CIDATA_LABEL, CIDATA_LABEL.upper()):
+            res = subprocess.run(["blkid", "-c", "/dev/null", "-t", "LABEL=" + label,
+                                  "-o", "device"], capture_output=True, text=True)
+            devs = res.stdout.split()
+            if devs:
+                return sorted(devs)[0]
+        if time.monotonic() >= end:
+            return None
+        time.sleep(1)
+
+
+def read_cidata_files(dev):
+    """{name: text} of the NoCloud files on the drive (read-only mount)."""
+    os.makedirs(CIDATA_MOUNT, mode=0o700, exist_ok=True)
+    subprocess.run(["mount", "-o", "ro,nosuid,nodev,noexec", dev, CIDATA_MOUNT],
+                   check=True, capture_output=True, text=True)
+    try:
+        files = {}
+        for name in ("meta-data", "user-data", "vendor-data", "network-config"):
+            try:
+                with open(os.path.join(CIDATA_MOUNT, name), encoding="utf-8") as f:
+                    files[name] = f.read()
+            except FileNotFoundError:
+                pass
+        return files
+    finally:
+        subprocess.run(["umount", CIDATA_MOUNT], capture_output=True)
+
+
+def yaml_dict(text, name):
+    """A YAML mapping (user-data, vendor-data, ...) or {} with a log line."""
+    import yaml   # python3-yaml, a cloud-init dependency
+    if not text or not text.strip():
+        return {}
+    try:
+        data = yaml.safe_load(text)
+    except yaml.YAMLError as e:
+        log("WARNING: %s is not valid YAML (%s); ignored" % (name, str(e).splitlines()[0]))
+        return {}
+    if not isinstance(data, dict):
+        log("WARNING: %s is not a mapping; ignored" % name)
+        return {}
+    return data
+
+
+def nic_names_by_mac():
+    names = {}
+    try:
+        entries = sorted(os.listdir(NET_CLASS_DIR))
+    except FileNotFoundError:
+        return names
+    for name in entries:
+        if name == "lo" or not os.path.exists(os.path.join(NET_CLASS_DIR, name, "device")):
+            continue
+        try:
+            with open(os.path.join(NET_CLASS_DIR, name, "address")) as f:
+                names[f.read().strip().lower()] = name
+        except OSError:
+            pass
+    return names
+
+
+def ipv4(value):
+    """True for an IPv4 address (optionally with /prefix)."""
+    try:
+        return ipaddress.ip_interface(str(value)).version == 4
+    except ValueError:
+        return False
+
+
+def convert_network(nc):
+    """Proxmox network-config (version 1) -> (config for the seed, DNS for
+    /etc/resolv.conf or None). Each NIC is matched by MAC to its name here
+    (Proxmox names them eth0, eth1, ...); IPv6 is dropped (disabled in the
+    image); a NIC without a usable IPv4 entry gets DHCPv4. None when nothing
+    usable is left (the caller falls back to DHCP on the first NIC)."""
+    if not isinstance(nc, dict) or nc.get("version") != 1 or not isinstance(nc.get("config"), list):
+        if nc:
+            log("WARNING: network-config is not version 1; using DHCP")
+        return None, None
+    by_mac = nic_names_by_mac()
+    physical, dns, static = [], {"nameservers": [], "search": []}, False
+    for entry in nc["config"]:
+        if not isinstance(entry, dict):
+            continue
+        kind = entry.get("type")
+        if kind == "physical":
+            mac = str(entry.get("mac_address") or "").lower()
+            name = by_mac.get(mac)
+            if not name:
+                log("WARNING: network-config: no NIC with MAC %s here; skipped" % (mac or "?"))
+                continue
+            subnets = []
+            for sub in entry.get("subnets") or []:
+                stype = sub.get("type") if isinstance(sub, dict) else None
+                if stype in ("dhcp", "dhcp4"):
+                    subnets.append({"type": "dhcp4"})
+                elif stype == "static" and ipv4(sub.get("address")):
+                    keep = {k: str(sub[k]) for k in ("address", "netmask", "gateway") if sub.get(k)}
+                    if "gateway" in keep and not ipv4(keep["gateway"]):
+                        del keep["gateway"]
+                    subnets.append(dict(keep, type="static"))
+                    static = True
+                    for a in sub.get("dns_nameservers") or []:
+                        if ipv4(a):
+                            dns["nameservers"].append(str(a))
+                else:
+                    log("network-config: %s entry %s left out (IPv6 is off)" % (name, stype))
+            physical.append({"type": "physical", "name": name,
+                             "subnets": subnets or [{"type": "dhcp4"}]})
+        elif kind == "nameserver":
+            dns["nameservers"] += [str(a) for a in entry.get("address") or [] if ipv4(a)]
+            dns["search"] += [str(d) for d in entry.get("search") or []
+                              if DOMAIN.fullmatch(str(d))]
+    if not physical:
+        return None, None
+    config = list(physical)
+    if dns["nameservers"] or dns["search"]:
+        config.append({"type": "nameserver", "address": dns["nameservers"],
+                       "search": dns["search"]})
+    return {"network": {"version": 1, "config": config}}, (dns if static else None)
+
+
+def read_cidata():
+    """Settings from the cloud-init drive as vApp-like properties plus
+    extras (network, dns), or (None, None) when there is no usable drive."""
+    dev = find_cidata()
+    if not dev:
+        log("ERROR: no cloud-init drive (label %s) found; keeping previous settings"
+            % CIDATA_LABEL)
+        return None, None
+    try:
+        files = read_cidata_files(dev)
+    except (subprocess.CalledProcessError, OSError) as e:
+        log("ERROR: reading the cloud-init drive %s failed (%s); keeping previous settings"
+            % (dev, (getattr(e, "stderr", "") or str(e)).strip()))
+        return None, None
+    meta = yaml_dict(files.get("meta-data"), "meta-data")
+    user = yaml_dict(files.get("user-data"), "user-data")
+    vendor = yaml_dict(files.get("vendor-data"), "vendor-data")
+    import yaml
+    try:
+        nc = yaml.safe_load(files.get("network-config") or "") or None
+    except yaml.YAMLError:
+        log("WARNING: network-config is not valid YAML; using DHCP")
+        nc = None
+    network, dns = convert_network(nc)
+
+    props = {}
+    try:
+        with open(SMBIOS_UUID) as f:
+            props["vm_uuid"] = f.read().strip().lower()
+    except OSError as e:
+        log("WARNING: %s unreadable: %s" % (SMBIOS_UUID, e))
+
+    hostname = str(user.get("hostname") or meta.get("local-hostname") or "").strip()
+    domain = ""
+    fqdn = str(user.get("fqdn") or "").strip()
+    if "." in hostname:
+        hostname, domain = hostname.split(".", 1)
+    elif fqdn.startswith(hostname + ".") and hostname:
+        domain = fqdn[len(hostname) + 1:]
+    if not domain and network:
+        search = [e.get("search") for e in network["network"]["config"]
+                  if e.get("type") == "nameserver"]
+        if search and search[0]:
+            domain = search[0][0]
+    props["vm_hostname"], props["vm_domain"] = hostname, domain
+
+    account = user.get("user")
+    if isinstance(account, dict):
+        account = account.get("name")
+    entry = {}
+    for u in user.get("users") or []:
+        if isinstance(u, dict) and u.get("name"):
+            entry = u
+            account = account or u["name"]
+            break
+    props["vm_username"] = str(account or "").strip()
+    password = user.get("password") or entry.get("hashed_passwd") or entry.get("passwd") or ""
+    password = str(password)
+    if CRYPT_HASH.fullmatch(password):
+        props["vm_password_hash"] = password
+    elif password:
+        # Proxmox always hashes cipassword; a plain one came from elsewhere.
+        props["vm_password"] = password
+    keys = user.get("ssh_authorized_keys") or entry.get("ssh_authorized_keys") or []
+    if isinstance(keys, str):
+        keys = [keys]
+    props["vm_ssh_key"] = ",".join(str(k).strip() for k in keys if str(k).strip())
+    tz = vendor.get("timezone") or user.get("timezone") or ""
+    props["vm_timezone"] = str(tz).strip()
+    return props, {"network": network, "dns": dns}
+
+
+def write_resolv_conf(dns):
+    """Static address: /etc/resolv.conf from the drive's DNS settings (with
+    DHCP, dhcpcd writes it)."""
+    if not dns or not (dns["nameservers"] or dns["search"]):
+        return
+    lines = ["# Written by vapp-seed from the cloud-init drive (static address)."]
+    if dns["search"]:
+        lines.append("search " + " ".join(dns["search"][:6]))
+    lines += ["nameserver " + a for a in dns["nameservers"][:3]]
+    content = "\n".join(lines) + "\n"
+    if os.path.islink(RESOLV_CONF):
+        os.remove(RESOLV_CONF)
+    if write_if_changed(RESOLV_CONF, content, mode=0o644):
+        log("updated %s" % RESOLV_CONF)
+
+
 def is_public_key(key):
     parts = key.split()
     if len(parts) < 2 or parts[0] not in KEY_TYPES:
@@ -204,15 +466,24 @@ def valid_timezone(tz):
     return path.startswith(ZONEINFO + "/") and os.path.isfile(path)
 
 
-def validate(props, defaults):
-    """Return (values, errors)."""
+def validate(props, defaults, source="ovf-env"):
+    """Return (values, errors). values["password_hash"]: the password as
+    a crypt hash when the source gives one (cloud-init drive), else ""."""
     v = {key: props.get(key, "") or defaults.get(key, "") for key in FIELDS}
     v["vm_uuid"] = v["vm_uuid"].lower()
+    v["password_hash"] = props.get("vm_password_hash", "")
     errors = []
 
-    if not UUID7.fullmatch(v["vm_uuid"]):
+    if source == "cidata":
+        if not UUID_ANY.fullmatch(v["vm_uuid"]):
+            errors.append("SMBIOS UUID %r is not a UUID" % v["vm_uuid"])
+        if v["password_hash"] and not CRYPT_HASH.fullmatch(v["password_hash"]):
+            errors.append("password is not a crypt hash (as Proxmox writes it)")
+    elif not UUID7.fullmatch(v["vm_uuid"]):
         errors.append("vm_uuid %r is not a UUIDv7" % v["vm_uuid"])
-    elif not v["vm_password"]:
+    if v["password_hash"]:
+        v["vm_password"] = ""
+    elif not v["vm_password"] and UUID_ANY.fullmatch(v["vm_uuid"]):
         v["vm_password"] = v["vm_uuid"][-12:]
     if len(v["vm_password"]) > 255:
         errors.append("vm_password must be at most 255 characters")
@@ -235,8 +506,11 @@ def validate(props, defaults):
 
     raw_keys = v["vm_ssh_key"]
     keys = [k.strip() for k in raw_keys.split(",") if k.strip()]
-    if not 80 <= len(raw_keys) <= 800:
-        errors.append("vm_ssh_key must be 80-800 characters (got %d)" % len(raw_keys))
+    # vApp: one property of up to 800 characters; the cloud-init drive
+    # carries a list (Proxmox: several keys).
+    max_len = 16000 if source == "cidata" else 800
+    if not 80 <= len(raw_keys) <= max_len:
+        errors.append("vm_ssh_key must be 80-%d characters (got %d)" % (max_len, len(raw_keys)))
     elif not keys:
         errors.append("vm_ssh_key has no keys")
     for i, key in enumerate(keys, 1):
@@ -325,30 +599,6 @@ def update_authorized_keys(user, old_keys, new_keys):
         os.fchown(f.fileno(), entry.pw_uid, entry.pw_gid)
         f.write("\n".join(kept) + "\n" if kept else "")
     os.replace(tmp, path)
-
-
-def write_release(props):
-    """/etc/<prefix>-release from template_version (see the docstring)."""
-    version = props.get("template_version", "")
-    if not version:
-        return
-    if not TEMPLATE_VERSION.fullmatch(version):
-        log("WARNING: template_version %r is not a version; release file left as is"
-            % version[:70])
-        return
-    try:
-        with open(RELEASE_SETTINGS) as f:
-            settings = json.load(f)
-        path, prefix, template = settings["file"], settings["prefix"], settings["template"]
-    except (OSError, ValueError, KeyError) as e:
-        log("WARNING: %s unreadable (%s); release file not written" % (RELEASE_SETTINGS, e))
-        return
-    content = '%s_TEMPLATE="%s"\n%s_VERSION="%s"\n' % (prefix, template, prefix, version)
-    try:
-        if write_if_changed(path, content, mode=0o644):
-            log("%s: %s %s" % (path, template, version))
-    except OSError as e:
-        log("WARNING: writing %s failed: %s" % (path, e))
 
 
 def load_state():
@@ -477,7 +727,7 @@ def admin_groups():
     return groups
 
 
-def build_seed(v, pw_hash):
+def build_seed(v, pw_hash, network=None):
     """NoCloud meta-data and user-data. JSON is valid YAML."""
     meta = {
         "instance-id": v["vm_uuid"],
@@ -503,10 +753,14 @@ def build_seed(v, pw_hash):
         "meta-data": json.dumps(meta, indent=2) + "\n",
         "user-data": "#cloud-config\n" + json.dumps(user, indent=2) + "\n",
     }
-    # cloud-init applies it on a new instance (first boot, new vm_uuid).
-    nic = primary_nic()
-    if nic:
-        seed["network-config"] = json.dumps(network_config(nic), indent=2) + "\n"
+    # cloud-init applies it on a new instance (first boot, new vm_uuid);
+    # on qemu on every boot (cloud.cfg.d). network: from the cloud-init
+    # drive, else DHCP on the first NIC.
+    if network is None:
+        nic = primary_nic()
+        network = network_config(nic) if nic else None
+    if network:
+        seed["network-config"] = json.dumps(network, indent=2) + "\n"
     return seed
 
 
@@ -593,25 +847,29 @@ def reset_identity():
 
 
 def main():
-    xml_text = read_ovf_env()
-    if xml_text is None:
-        log("ERROR: guestinfo.ovfEnv is empty (deployed without vApp properties?); "
-            "keeping previous settings")
-        return 1
-    try:
-        props = parse_properties(xml_text)
-    except ET.ParseError as e:
-        log("ERROR: guestinfo.ovfEnv is not valid XML (%s); keeping previous settings" % e)
-        return 1
+    source = platform_source()
+    extra = {}
+    if source == "cidata":
+        props, extra = read_cidata()
+        if props is None:
+            return 1
+    else:
+        xml_text = read_ovf_env()
+        if xml_text is None:
+            log("ERROR: guestinfo.ovfEnv is empty (deployed without vApp properties?); "
+                "keeping previous settings")
+            return 1
+        try:
+            props = parse_properties(xml_text)
+        except ET.ParseError as e:
+            log("ERROR: guestinfo.ovfEnv is not valid XML (%s); keeping previous settings" % e)
+            return 1
 
-    # Independent of the other properties: the template doesn't change.
-    write_release(props)
-
-    values, errors = validate(props, load_defaults())
+    values, errors = validate(props, load_defaults(), source)
     if errors:
         for e in errors:
             log("ERROR: " + e)
-        log("ERROR: invalid vApp properties; keeping previous settings")
+        log("ERROR: invalid %s; keeping previous settings" % SOURCE_NAMES[source])
         return 1
 
     state = load_state()
@@ -622,8 +880,11 @@ def main():
     if note:
         log("before the last reboot: " + note)
     # Keep the tracked hash while it still matches, so nothing changes
-    # (seed, password) unless vm_password does.
-    if password_matches(values["vm_password"], state.get("password_hash")):
+    # (seed, password) unless vm_password does. A hash from the cloud-init
+    # drive is used as is (it only changes when cipassword does).
+    if values["password_hash"]:
+        pw_hash = values["password_hash"]
+    elif password_matches(values["vm_password"], state.get("password_hash")):
         pw_hash = state["password_hash"]
     else:
         pw_hash = hash_password(values["vm_password"])
@@ -681,11 +942,29 @@ def main():
         log("ERROR: writing %s failed: %s" % (ADMIN_AUDIT_RULES, e))
         failures += 1
 
+    if extra.get("dns"):
+        try:
+            write_resolv_conf(extra["dns"])
+        except OSError as e:
+            log("ERROR: writing %s failed: %s" % (RESOLV_CONF, e))
+            failures += 1
+    elif source == "cidata":
+        # Back to DHCP: drop the file written for a static address, so
+        # dhcpcd writes its own.
+        try:
+            with open(RESOLV_CONF) as f:
+                ours = f.readline().startswith("# Written by vapp-seed")
+            if ours:
+                os.remove(RESOLV_CONF)
+                log("removed %s (static address gone; DHCP writes it)" % RESOLV_CONF)
+        except OSError:
+            pass
+
     # The seed names the account actually managed: after a failed rename it
     # must not point cloud-init at some other existing user.
     seed_values = dict(values, vm_username=state["username"])
     seed_changed = False
-    for name, content in build_seed(seed_values, pw_hash).items():
+    for name, content in build_seed(seed_values, pw_hash, extra.get("network")).items():
         if write_if_changed(os.path.join(SEED_DIR, name), content):
             log("updated %s/%s" % (SEED_DIR, name))
             seed_changed = True

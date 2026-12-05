@@ -1,0 +1,10 @@
+# QEMU / KVM platform packages for Debian (openssl, tzdata, openssh-client
+# for the first boot are in common/packages.list).
+
+# Guest agent: IP addresses in Proxmox, clean shutdown, fsfreeze for backups
+qemu-guest-agent
+
+# First boot: vapp-seed writes the seed from the cloud-init drive,
+# cloud-init applies it
+cloud-init
+cloud-guest-utils   # growpart: cloud-init grows the root partition

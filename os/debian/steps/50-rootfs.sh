@@ -20,6 +20,8 @@ done
 for dir in "${overlays[@]}"; do
   [ -d "$dir" ] || continue
   log "overlay ${dir#"$REPO_ROOT"/}"
+  # Python caches from checks run in the source tree are not image content.
   rsync -rlt --itemize-changes --chown=root:root \
+    --exclude=__pycache__/ --exclude='*.pyc' \
     --chmod=D755,Fa=rX,Fu+w "$dir/" "$TARGET/"
 done

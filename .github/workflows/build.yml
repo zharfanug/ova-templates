@@ -8,6 +8,11 @@ on:
     branches: [main]
     paths-ignore: ['docs/**', '**.md', 'LICENSE']
   workflow_dispatch:
+    inputs:
+      target_version:
+        description: 'Release this build is for (X.Y.Z); empty = latest tag + 1 patch'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -24,10 +29,15 @@ jobs:
     runs-on: [self-hosted, linux, x64, ova-builder]
     timeout-minutes: 180
     steps:
+      # Tags: the default target version is the latest vX.Y.Z + 1 patch.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Build
         id: build
+        env:
+          TARGET_VERSION: ${{ inputs.target_version }}
         run: .github/scripts/build-all.sh
 
       - name: Upload logs and descriptors
@@ -39,6 +49,7 @@ jobs:
             logs/
             build/*/*.ovf
             build/*/*.ova.sha256
+            build/*/*.qcow2.sha256
             build/*/*.manifest.json
           retention-days: 14
           if-no-files-found: warn
