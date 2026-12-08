@@ -19,8 +19,8 @@
 /usr/bin Full
 /usr/sbin Full
 /usr/local/sbin Full
-# The folder itself without times: "motd --update" (zn-motd) replaces
-# /usr/local/bin/motd with a symlink, changing them. Files added, changed or removed in it are still
+# The folder itself without times: "zn-motd -U" re-creates its link
+# /usr/local/bin/zn-motd, changing them. Files added, changed or removed in it are still
 # reported one by one. Must come before the Full line: for the same path
 # AIDE uses the first matching rule.
 /usr/local/bin$ d p+i+n+u+g+acl+xattrs+ftype
@@ -59,6 +59,9 @@
 
 # Shell start-up
 /etc/profile$ f Full
+# The folder itself without times: "zn-motd -U" rewrites its login hook
+# (new file renamed over the old one). Files in it are still checked.
+/etc/profile\.d$ d p+i+n+u+g+acl+xattrs+ftype
 /etc/profile\.d Full
 /etc/bash\.bashrc$ f Full
 /etc/environment$ f Full
@@ -106,9 +109,20 @@
 # UUID; /dev is recreated at every boot anyway.
 !/dev/sd[a-z]+[0-9]*$ b
 !/dev/disk(/|$)
+# The SCSI generic nodes of the same disks (and of a CD-ROM, e.g. the
+# cloud-init drive) follow that order too: /dev/sgN changes owner group
+# (disk / cdrom) and /dev/bsg/H:C:T:L its name when disks are added,
+# removed or resized.
+!/dev/sg[0-9]+$ c
+!/dev/bsg(/|$)
 # LVM runtime state (Debian's lvm2 snippet): created in /run (tmpfs, new
 # at every boot) as soon as LVM is used, e.g. for a data disk.
 !/run/lvm(/|$)
-# zn-motd (login summary): replaced by "motd --update", not watched.
-!/etc/profile\.d/\.?zn-motd\.sh$
-!/usr/local/bin/motd$
+# zn-motd (login summary): program, its link and the login hook are
+# replaced by "zn-motd -U", not watched. Its settings file is (an admin
+# change is reported).
+!/opt/zn-motd/bin(/|$)
+!/usr/local/bin/zn-motd$
+!/etc/profile\.d/zn-motd\.sh$
+!/etc/profile\.d/zn-motd\.sh\.new$
+/opt/zn-motd/conf/zn-motd\.conf$ f Full

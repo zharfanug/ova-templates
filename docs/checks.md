@@ -7,8 +7,8 @@ an OVA or qcow2 disk is only produced when all of them hold. The checks look at 
 image files and, where it matters, the effective configuration (e.g.
 `sshd -T`, `nft -c`, `aide --config-check`, `systemctl is-enabled`).
 
-Debian 13 for VMware has **279 checks**, for QEMU **281**; the Docker
-template (`debian-13-docker`) has **301** (VMware) / **303** (QEMU) (the
+Debian 13 for VMware has **281 checks**, for QEMU **283**; the Docker
+template (`debian-13-docker`) has **303** (VMware) / **305** (QEMU) (the
 base checks except "nothing forwarded", plus the [role checks](#role-docker)
 and its core packages in the [release contents](#release-contents)). Sizes below are the defaults
 (`DISK_GB=50`, `SWAP_GB=2`, `ESP_MIB=512`); the checks use the build
@@ -25,7 +25,7 @@ settings. When a check is added to `80-checks.sh`, add it here too.
 | [Logs and monitoring](#logs-and-monitoring) | 12 |
 | [SSH](#ssh) | 21 |
 | [Firewall and fail2ban](#firewall-and-fail2ban) | 18 |
-| [Banners and MOTD](#banners-and-motd) | 14 |
+| [Banners and MOTD](#banners-and-motd) | 16 |
 | [Platform: VM settings](#platform-vm-settings) | 16 |
 | [Platform: VMware](#platform-vmware) | 2 (VMware only) |
 | [Platform: QEMU](#platform-qemu) | 4 (QEMU only) |
@@ -212,8 +212,10 @@ See [`ssh.md`](ssh.md).
 - `/etc/issue` and `/etc/issue.net` (6): 0644, authorized-use warning,
   no OS details (`\m \r \s \v`)
 - `/etc/motd` empty, `/etc/update-motd.d` empty (2)
-- `zn-motd`: script 0755 and shell syntax ok, login shim 0755 with the
-  installer's exact content, `motd` linked to the script (5)
+- `zn-motd` (7): `/opt/zn-motd/bin/zn-motd` 0755 root, bash syntax ok,
+  version recorded, `zn-motd` command linked to it, settings file 0644,
+  login hook written by zn-motd itself, no files of zn-motd v3
+  (`/etc/profile.d/.zn-motd.sh`, `motd`)
 - `wget` installed (used by zn-motd)
 
 ## Platform: VM settings

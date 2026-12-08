@@ -256,12 +256,16 @@ for f in issue issue.net; do
 done
 need "/etc/motd empty" test ! -s "$TARGET/etc/motd"
 need "/etc/update-motd.d empty" sh -c "[ -d '$TARGET/etc/update-motd.d' ] && [ -z \"\$(ls -A '$TARGET/etc/update-motd.d')\" ]"
-need "zn-motd 0755" test "$(stat -c %a "$TARGET/etc/profile.d/.zn-motd.sh")" = 755
-need "zn-motd syntax" sh -n "$TARGET/etc/profile.d/.zn-motd.sh"
-need "zn-motd login shim 0755" test "$(stat -c %a "$TARGET/etc/profile.d/zn-motd.sh")" = 755
-need "zn-motd login shim runs the script as a child (installer layout)" \
-  test "$(cat "$TARGET/etc/profile.d/zn-motd.sh")" = "$(printf '#!/bin/sh\n[ -x "/etc/profile.d/.zn-motd.sh" ] && "/etc/profile.d/.zn-motd.sh"')"
-need "motd -> zn-motd" test "$(readlink "$TARGET/usr/local/bin/motd")" = /etc/profile.d/.zn-motd.sh
+zm=/opt/zn-motd/bin/zn-motd
+need "zn-motd 0755 root" test "$(stat -c '%a %U' "$TARGET$zm")" = "755 root"
+need "zn-motd syntax (bash)" bash -n "$TARGET$zm"
+need "zn-motd version recorded" grep -qE '^TOOL_VERSION=[0-9]+\.[0-9]+\.[0-9]+$' "$TARGET$zm"
+need "zn-motd command (/usr/local/bin/zn-motd)" test "$(readlink "$TARGET/usr/local/bin/zn-motd")" = "$zm"
+need "zn-motd settings 0644" test "$(stat -c %a "$TARGET/opt/zn-motd/conf/zn-motd.conf")" = 644
+need "zn-motd login hook written by zn-motd (interactive logins)" \
+  sh -c "grep -q '^# Managed by zn-motd' '$TARGET/etc/profile.d/zn-motd.sh' && grep -qF '$zm' '$TARGET/etc/profile.d/zn-motd.sh'"
+need "no zn-motd v3 files (.zn-motd.sh, motd)" \
+  sh -c "[ ! -e '$TARGET/etc/profile.d/.zn-motd.sh' ] && [ ! -e '$TARGET/usr/local/bin/motd' ] && [ ! -L '$TARGET/usr/local/bin/motd' ]"
 need "wget installed (zn-motd)" test -x "$TARGET/usr/bin/wget"
 
 # --- platform: VM settings (vapp-seed, both platforms) ----------------------

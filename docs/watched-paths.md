@@ -28,8 +28,10 @@ auditd rules apply to a path, and `sudo watched` lists all of them.
 | Path | AIDE | auditd | Notes |
 |---|---|---|---|
 | `/boot/` | ✔ | `startup` (write/attributes) | Startup: boot, service units, init scripts, module loading, cron |
+| `/dev/bsg/` | ✘ skipped | — | The SCSI generic nodes of the same disks follow that order too |
 | `/dev/disk/` | ✘ skipped | — | Disk device nodes and their /dev/disk links |
 | `/dev/sd*` | ✘ skipped | — | Disk device nodes and their /dev/disk links |
+| `/dev/sgN` | ✘ skipped | — | The SCSI generic nodes of the same disks follow that order too |
 | `/etc/aide/` | ✔ | `aide-config` (write/attributes) | AIDE configuration and its apt acceptance hook |
 | `/etc/apparmor/` | — | `MAC-policy` (write/attributes) | Mandatory access control (MAC-policy) |
 | `/etc/apparmor.d/` | — | `MAC-policy` (write/attributes) | Mandatory access control (MAC-policy) |
@@ -38,7 +40,7 @@ auditd rules apply to a path, and `sudo watched` lists all of them.
 | `/etc/audit/audit.rules[.prev]` | ✘ skipped | `audit-config` (write/attributes) (in `/etc/audit/`) | Audit watches on the admin account, rewritten by vapp-seed at boot from the account (itself watched) |
 | `/etc/audit/rules.d` | ✔ (no times) | `audit-config` (write/attributes) (in `/etc/audit/`) | Audit watches on the admin account, rewritten by vapp-seed at boot from the account (itself watched) |
 | `/etc/audit/rules.d/55-admin.rules` | ✘ skipped | `audit-config` (write/attributes) (in `/etc/audit/`) | Audit watches on the admin account, rewritten by vapp-seed at boot from the account (itself watched) |
-| `/etc/bash.bashrc` | ✔ | `shell-startup` (write/attributes) | Shell start-up |
+| `/etc/bash.bashrc` | ✔ | `shell-startup` (write/attributes) | The folder itself without times |
 | `/etc/cron.d/` | ✔ | `startup` (write/attributes) | Startup: boot, service units, init scripts, module loading, cron |
 | `/etc/cron.daily/` | ✔ | `startup` (write/attributes) | Startup: boot, service units, init scripts, module loading, cron |
 | `/etc/cron.hourly/` | ✔ | `startup` (write/attributes) | Startup: boot, service units, init scripts, module loading, cron |
@@ -48,7 +50,7 @@ auditd rules apply to a path, and `sudo watched` lists all of them.
 | `/etc/default/aide` | ✔ | `aide-config` (write/attributes) | AIDE configuration and its apt acceptance hook |
 | `/etc/default/grub` | ✔ | `audit-config` (write/attributes) | auditd configuration and the audit boot options |
 | `/etc/dhcpcd.conf` | — | `system-locale` (write/attributes) | Network environment (system-locale) |
-| `/etc/environment` | ✔ | `shell-startup` (write/attributes) | Shell start-up |
+| `/etc/environment` | ✔ | `shell-startup` (write/attributes) | The folder itself without times |
 | `/etc/fail2ban/` | ✔ | `fail2ban` (write/attributes) | Firewall and fail2ban |
 | `/etc/group` | ✔ | `identity` (write/attributes) | User accounts |
 | `/etc/gshadow` | ✔ | `identity` (write/attributes) | User accounts |
@@ -73,9 +75,9 @@ auditd rules apply to a path, and `sudo watched` lists all of them.
 | `/etc/pam.d/` | ✔ | `identity` (write/attributes)<br>`auth` (write/attributes) | Login |
 | `/etc/passwd` | ✔ | `identity` (write/attributes) | User accounts |
 | `/etc/profile` | ✔ | `shell-startup` (write/attributes) | Shell start-up |
-| `/etc/profile.d/` | ✔ | `shell-startup` (write/attributes) | Shell start-up |
-| `/etc/profile.d/.zn-motd.sh` | ✘ skipped | ✘ never | zn-motd (login summary) |
+| `/etc/profile.d/` | ✔ (folder itself: no times) | `shell-startup` (write/attributes) | The folder itself without times |
 | `/etc/profile.d/zn-motd.sh` | ✘ skipped | ✘ never | zn-motd (login summary) |
+| `/etc/profile.d/zn-motd.sh.new` | ✘ skipped | ✘ never | zn-motd (login summary) |
 | `/etc/rc.local` | ✔ | `startup` (write/attributes) | Startup: boot, service units, init scripts, module loading, cron |
 | `/etc/security/` | ✔ | `auth` (write/attributes) | Login |
 | `/etc/security/opasswd` | ✔ (in `/etc/security/`) | `identity` (write/attributes) | User/group information (identity) |
@@ -84,16 +86,18 @@ auditd rules apply to a path, and `sudo watched` lists all of them.
 | `/etc/sudoers` | ✔ | `scope` (write/attributes) | sudo |
 | `/etc/sudoers.d/` | ✔ | `scope` (write/attributes) | sudo |
 | `/etc/systemd/` | ✔ | `startup` (write/attributes) | Startup: boot, service units, init scripts, module loading, cron |
-| `/home/<admin>/.bash_logout` | ✔ | `shell-startup` (write/attributes) | Shell start-up |
-| `/home/<admin>/.bash_profile` | ✔ | `shell-startup` (write/attributes) | Shell start-up |
-| `/home/<admin>/.bashrc` | ✔ | `shell-startup` (write/attributes) | Shell start-up |
-| `/home/<admin>/.profile` | ✔ | `shell-startup` (write/attributes) | Shell start-up |
+| `/home/<admin>/.bash_logout` | ✔ | `shell-startup` (write/attributes) | The folder itself without times |
+| `/home/<admin>/.bash_profile` | ✔ | `shell-startup` (write/attributes) | The folder itself without times |
+| `/home/<admin>/.bashrc` | ✔ | `shell-startup` (write/attributes) | The folder itself without times |
+| `/home/<admin>/.profile` | ✔ | `shell-startup` (write/attributes) | The folder itself without times |
 | `/home/<admin>/.ssh/` | ✔ | `ssh-keys` (write/attributes) | SSH configuration and keys |
 | `/home/<admin>/.ssh/known_hosts[.old]` | ✘ skipped | `ssh-keys` (write/attributes) (in `/home/<admin>/.ssh/`) | known_hosts only records servers this VM connected to |
-| `/root/.bash_logout` | ✔ | `shell-startup` (write/attributes) | Shell start-up |
-| `/root/.bash_profile` | ✔ | `shell-startup` (write/attributes) | Shell start-up |
-| `/root/.bashrc` | ✔ | `shell-startup` (write/attributes) | Shell start-up |
-| `/root/.profile` | ✔ | `shell-startup` (write/attributes) | Shell start-up |
+| `/opt/zn-motd/bin/` | ✘ skipped | — | zn-motd (login summary) |
+| `/opt/zn-motd/conf/zn-motd.conf` | ✔ | — | zn-motd (login summary) |
+| `/root/.bash_logout` | ✔ | `shell-startup` (write/attributes) | The folder itself without times |
+| `/root/.bash_profile` | ✔ | `shell-startup` (write/attributes) | The folder itself without times |
+| `/root/.bashrc` | ✔ | `shell-startup` (write/attributes) | The folder itself without times |
+| `/root/.profile` | ✔ | `shell-startup` (write/attributes) | The folder itself without times |
 | `/root/.ssh/` | ✔ | `ssh-keys` (write/attributes) | SSH configuration and keys |
 | `/root/.ssh/known_hosts[.old]` | ✘ skipped | `ssh-keys` (write/attributes) (in `/root/.ssh/`) | known_hosts only records servers this VM connected to |
 | `/run/lvm/` | ✘ skipped | — | LVM runtime state (Debian's lvm2 snippet) |
@@ -106,7 +110,7 @@ auditd rules apply to a path, and `sudo watched` lists all of them.
 | `/usr/bin/setfacl` | ✔ (in `/usr/bin/`) | `perm_chng` (run, logged-in users) | setfacl / chacl are not installed |
 | `/usr/lib/systemd/` | ✔ | `startup` (write/attributes) | Startup: boot, service units, init scripts, module loading, cron |
 | `/usr/local/bin/` | ✔ (folder itself: no times) | — | The folder itself without times |
-| `/usr/local/bin/motd` | ✘ skipped | — | zn-motd (login summary) |
+| `/usr/local/bin/zn-motd` | ✘ skipped | — | zn-motd (login summary) |
 | `/usr/local/sbin/` | ✔ | — | Programs |
 | `/usr/sbin/` | ✔ | — | Programs |
 | `/usr/sbin/auditctl` | ✔ checksum | — | CIS: protect the integrity of the audit tools |

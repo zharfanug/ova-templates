@@ -49,19 +49,23 @@ The static MOTD (`/etc/motd`, `/etc/update-motd.d/`) is empty.
 
 ## Login summary (zn-motd)
 
-Every login shell (console, SSH, `sudo -i`) shows a system summary:
-system information, resource usage, services, active logins, pending
-reboot. It is [zn-motd](https://github.com/zharfanug/zn-motd), the
-latest release at build time (checked against the release's SHA-256),
-installed like its own installer does: the script is
-`/etc/profile.d/.zn-motd.sh`, and `/etc/profile.d/zn-motd.sh` is a
-two-line shim that runs it as a separate process, so nothing in it can
-end the login shell. `motd` (a link to the script) shows it on demand
-(`motd --help`).
+Every interactive login on a terminal (console, SSH, `sudo -i`) shows a
+system summary: system information, resource usage, services, active
+logins, pending reboot. It is [zn-motd](https://github.com/zharfanug/zn-motd),
+the latest release at build time (checked against the release's
+SHA-256), installed like its own installer does as root:
+
+| Path | |
+|---|---|
+| `/opt/zn-motd/bin/zn-motd` | the program |
+| `/usr/local/bin/zn-motd` | the command (`zn-motd` shows the summary on demand, `zn-motd --help`) |
+| `/opt/zn-motd/conf/zn-motd.conf` | settings: sections, hidden services, usage thresholds, public IP lookup, update check (kept on update) |
+| `/etc/profile.d/zn-motd.sh` | login hook written by zn-motd: starts it as a separate process, so nothing in it can end the login shell |
 
 Once a day per user it looks up the VM's public IP address
 (`ifconfig.co`) and checks for a newer zn-motd version (GitHub), 3
 seconds each. Without internet access a login can therefore take a few
-seconds longer. `sudo motd --update` installs a newer version.
+seconds longer; `public_ip=no` and `update_check=no` in the settings
+turn the lookups off. `sudo zn-motd -U` installs a newer version.
 
 Not shown for `ssh <vm> <command>`, `scp` and `sftp`.
