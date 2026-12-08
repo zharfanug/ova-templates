@@ -4,7 +4,30 @@ Every release with what is inside each template (OS, kernel, core
 packages) and what changed. Builds always take the latest packages, so a
 release can change versions without any change in this repository. The
 same notes are on each [GitHub release](https://github.com/zharfanug/ova-templates/releases),
-with `<ova>.manifest.json` attached.
+with a `.manifest.json` per template and platform attached.
+
+## v1.5.3 - 2026-12-08
+
+### Contents
+
+| Template | Platforms | Build ID | OS | Kernel | docker-ce | containerd.io | docker-buildx-plugin | docker-compose-plugin |
+|---|---|---|---|---|---|---|---|---|
+| debian-13-amd64-efi | qemu, vmware | 202612081604 | Debian 13.8 (trixie) | 6.12.121+deb13-amd64 | — | — | — | — |
+| debian-13-docker-amd64-efi | qemu, vmware | 202612081616 | Debian 13.8 (trixie) | 6.12.121+deb13-amd64 | 29.10.1 | 2.4.2 | 0.39.1 | 5.8.1 |
+
+### Version changes since v1.5.2
+
+- debian-13-amd64-efi: kernel 6.12.118+deb13-amd64 → 6.12.121+deb13-amd64
+- debian-13-docker-amd64-efi: kernel 6.12.118+deb13-amd64 → 6.12.121+deb13-amd64
+
+### Changes since v1.5.2
+
+- Stage 27: qemu platform (Proxmox, qcow2), target version baked at build, release retention
+- zn-motd v4 layout; AIDE ignores SCSI generic device nodes
+
+Each file's `.manifest.json` (one per template and platform) lists these versions. A qemu VM shows its build ID in `/etc/zn-release`.
+
+**Full Changelog**: https://github.com/zharfanug/ova-templates/compare/v1.5.2...v1.5.3
 
 ## v1.5.2 - 2026-12-04
 
