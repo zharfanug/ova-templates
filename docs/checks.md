@@ -214,8 +214,8 @@ See [`ssh.md`](ssh.md).
 - `/etc/motd` empty, `/etc/update-motd.d` empty (2)
 - `zn-motd` (7): `/opt/zn-motd/bin/zn-motd` 0755 root, bash syntax ok,
   version recorded, `zn-motd` command linked to it, settings file 0644,
-  login hook written by zn-motd itself, no files of zn-motd v3
-  (`/etc/profile.d/.zn-motd.sh`, `motd`)
+  login hook written by zn-motd itself, no zn-motd v3 script
+  (`/etc/profile.d/.zn-motd.sh`) and `motd` linked to zn-motd
 - `wget` installed (used by zn-motd)
 
 ## Platform: VM settings

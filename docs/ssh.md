@@ -59,6 +59,7 @@ SHA-256), installed like its own installer does as root:
 |---|---|
 | `/opt/zn-motd/bin/zn-motd` | the program |
 | `/usr/local/bin/zn-motd` | the command (`zn-motd` shows the summary on demand, `zn-motd --help`) |
+| `/usr/local/bin/motd` | the same command under its short name |
 | `/opt/zn-motd/conf/zn-motd.conf` | settings: sections, hidden services, usage thresholds, public IP lookup, update check (kept on update) |
 | `/etc/profile.d/zn-motd.sh` | login hook written by zn-motd: starts it as a separate process, so nothing in it can end the login shell |
 

@@ -264,8 +264,9 @@ need "zn-motd command (/usr/local/bin/zn-motd)" test "$(readlink "$TARGET/usr/lo
 need "zn-motd settings 0644" test "$(stat -c %a "$TARGET/opt/zn-motd/conf/zn-motd.conf")" = 644
 need "zn-motd login hook written by zn-motd (interactive logins)" \
   sh -c "grep -q '^# Managed by zn-motd' '$TARGET/etc/profile.d/zn-motd.sh' && grep -qF '$zm' '$TARGET/etc/profile.d/zn-motd.sh'"
-need "no zn-motd v3 files (.zn-motd.sh, motd)" \
-  sh -c "[ ! -e '$TARGET/etc/profile.d/.zn-motd.sh' ] && [ ! -e '$TARGET/usr/local/bin/motd' ] && [ ! -L '$TARGET/usr/local/bin/motd' ]"
+# zn-motd 4.1+ links `motd` to itself; v3 had a script there.
+need "zn-motd: no v3 script, motd command -> zn-motd" \
+  sh -c "[ ! -e '$TARGET/etc/profile.d/.zn-motd.sh' ] && [ \"\$(readlink '$TARGET/usr/local/bin/motd')\" = '$zm' ]"
 need "wget installed (zn-motd)" test -x "$TARGET/usr/bin/wget"
 
 # --- platform: VM settings (vapp-seed, both platforms) ----------------------
