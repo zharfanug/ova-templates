@@ -34,8 +34,8 @@ package names (a second OS maps them to its own names).
 | CA certificates | `ca-certificates` | trusted certificates for HTTPS |
 | OpenSSL | `openssl` | admin password hash, TLS tools |
 | **Remote access** | | |
-| SSH server | `openssh-server` | remote login ([`ssh.md`](ssh.md)) |
-| SSH client | `openssh-client` | `ssh`, `scp`, `ssh-keygen` (host keys per VM) |
+| SSH server | `openssh-server` | remote login, post-quantum only ([`ssh.md`](ssh.md)); OpenSSH 10.6+ from Debian backports (pinned, OpenSSH only) |
+| SSH client | `openssh-client` | `ssh`, `scp`, `ssh-keygen` (host key per VM); from backports with the server |
 | **Security** | | |
 | nftables | `nftables` | firewall ([`firewall.md`](firewall.md)) |
 | fail2ban | `fail2ban` | bans hosts after failed SSH logins |

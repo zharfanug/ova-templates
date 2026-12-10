@@ -201,7 +201,7 @@ need "growpart installed (disk growth)" test -x "$TARGET/usr/bin/growpart"
 # Effective sshd config, with a throwaway host key (the image has none).
 # /run is a tmpfs here so nothing is left in the image.
 mount -t tmpfs tmpfs "$TARGET/run"
-in_chroot ssh-keygen -q -t ed25519 -N "" -f /run/sshd-check-key >/dev/null
+in_chroot ssh-keygen -q -t mldsa44-ed25519 -N "" -f /run/sshd-check-key >/dev/null
 mkdir -p "$TARGET/run/sshd"
 sshd_t=$(in_chroot /usr/sbin/sshd -T -h /run/sshd-check-key -C user=root,host=check,addr=127.0.0.1) \
   || { umount "$TARGET/run"; die "need: sshd -T"; }
@@ -211,24 +211,42 @@ for kv in "port 10022" "banner /etc/issue.net" "permitrootlogin no" \
     "maxauthtries 4" "logingracetime 60" "maxstartups 10:30:60" \
     "clientaliveinterval 300" "clientalivecountmax 3" "disableforwarding yes" \
     "allowgroups sudo" "allowgroups ssh"; do
-  need "sshd: $kv" grep -qx "$kv" <<< "$sshd_t"
+  need "sshd: $kv" grep -qix "$kv" <<< "$sshd_t"
 done
-need "sshd: no CBC cipher" sh -c "! grep '^ciphers ' <<'X' | grep -q cbc
-$sshd_t
-X"
-need "sshd: no SHA-1 / UMAC / MD5 MAC" sh -c "! grep '^macs ' <<'X' | grep -Eq 'sha1|umac|md5'
-$sshd_t
-X"
-need "sshd: no SHA-1 key exchange" sh -c "! grep '^kexalgorithms ' <<'X' | grep -q sha1
-$sshd_t
-X"
+# Hybrid post-quantum only: exactly these algorithms, nothing classical.
+for kv in "kexalgorithms mlkem768x25519-sha256" \
+    "hostkeyalgorithms ssh-mldsa44-ed25519" "pubkeyacceptedalgorithms ssh-mldsa44-ed25519" \
+    "casignaturealgorithms ssh-mldsa44-ed25519" "hostbasedacceptedalgorithms ssh-mldsa44-ed25519" \
+    "ciphers chacha20-poly1305@openssh.com,aes256-gcm@openssh.com" \
+    "macs hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com"; do
+  need "sshd: $kv" grep -qix "$kv" <<< "$sshd_t"
+done
+need "sshd: only the ML-DSA host key configured" \
+  test "$(grep -rh '^HostKey ' "$TARGET/etc/ssh/sshd_config" "$TARGET/etc/ssh/sshd_config.d")" = "HostKey /etc/ssh/ssh_host_mldsa44_ed25519_key"
+# OpenSSH >= 10.6 (post-quantum signatures) from backports; nothing else
+# installed from there.
+# shellcheck disable=SC2016  # dpkg-query format, not shell
+ssh_ver=$(in_chroot dpkg-query -W -f '${Version}' openssh-server)
+need "OpenSSH >= 10.6 from backports ($ssh_ver)" \
+  sh -c "dpkg --compare-versions '$ssh_ver' ge '1:10.6' && case '$ssh_ver' in *~bpo*) true ;; *) false ;; esac"
+# shellcheck disable=SC2016  # dpkg-query format and awk program
+need "only OpenSSH from backports" \
+  test "$(in_chroot dpkg-query -W -f '${Package} ${Version}\n' | awk '$2 ~ /~bpo/ {print $1}' | sort | tr '\n' ' ')" = "openssh-client openssh-common openssh-server openssh-sftp-server "
+need "apt: backports source" grep -qx "Suites: $SUITE-backports" "$TARGET/etc/apt/sources.list.d/debian.sources"
+need "apt: OpenSSH pinned to backports, 0644" sh -c "
+  f='$TARGET/etc/apt/preferences.d/openssh-backports.pref'
+  [ \"\$(stat -c %a \"\$f\")\" = 644 ] &&
+  grep -qx 'Package: openssh-server openssh-client openssh-sftp-server openssh-common' \"\$f\" &&
+  grep -qx 'Pin: release n=$SUITE-backports' \"\$f\" && grep -qx 'Pin-Priority: 500' \"\$f\""
+need "cloud-init creates no SSH host keys" grep -qx 'ssh_genkeytypes: \[\]' "$TARGET/etc/cloud/cloud.cfg.d/91-ssh-hostkeys.cfg"
 need "sshd config files 0600" \
   sh -c "! find '$TARGET/etc/ssh/sshd_config' '$TARGET/etc/ssh/sshd_config.d' -type f ! -perm 0600 | grep -q ."
 need "group ssh" grep -q '^ssh:' "$TARGET/etc/group"
 need "ssh.service enabled" test "$(in_chroot systemctl is-enabled ssh.service 2>/dev/null)" = enabled
 need "ssh.socket disabled" test "$(in_chroot systemctl is-enabled ssh.socket 2>/dev/null)" = disabled
-need "ssh.service: host keys before start" \
-  grep -qx 'ExecStartPre=/usr/bin/ssh-keygen -A' "$TARGET/etc/systemd/system/ssh.service.d/10-hostkeys.conf"
+need "ssh.service: ML-DSA host key before start (only that type)" sh -c "
+  f='$TARGET/etc/systemd/system/ssh.service.d/10-hostkeys.conf'
+  grep -q 'ssh-keygen -q -t mldsa44-ed25519 .* -f /etc/ssh/ssh_host_mldsa44_ed25519_key' \"\$f\" && ! grep -q 'ssh-keygen -A' \"\$f\""
 
 # --- firewall, fail2ban -----------------------------------------------------
 need "nftables.conf valid (nft -c)" in_chroot nft -c -f /etc/nftables.conf
@@ -275,6 +293,12 @@ need "cloud-init installed" test -x "$TARGET/usr/bin/cloud-init"
 need "vapp-seed executable" test -x "$TARGET/usr/local/sbin/vapp-seed"
 need "vapp-seed compiles" in_chroot python3 -c \
   'import ast,sys; ast.parse(open("/usr/local/sbin/vapp-seed").read())'
+need "vapp-seed accepts only ssh-mldsa44-ed25519 keys" in_chroot python3 -c '
+import importlib.machinery, importlib.util, sys
+loader = importlib.machinery.SourceFileLoader("vs", "/usr/local/sbin/vapp-seed")
+spec = importlib.util.spec_from_loader("vs", loader); vs = importlib.util.module_from_spec(spec)
+loader.exec_module(vs)
+sys.exit(vs.KEY_TYPES != {"ssh-mldsa44-ed25519"})'
 need "vapp-seed reads the $PLATFORM settings ($seed_source)" \
   test "$(cat "$TARGET/etc/vapp-seed/source" 2>/dev/null)" = "$seed_source"
 need "aide-vapp-accept.timer enabled" \

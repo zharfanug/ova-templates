@@ -1,5 +1,5 @@
 [Unit]
-Description=Reboot once if the admin account appeared after the audit rules were loaded
+Description=Add the first-boot SSH keys; reboot once if the admin account appeared after the audit rules were loaded
 Documentation=file:///usr/local/sbin/vapp-seed
 # Platform: ConditionVirtualization in vapp-seed-recheck.service.d/.
 # cloud-init creates the admin on first boot, after the audit rules are

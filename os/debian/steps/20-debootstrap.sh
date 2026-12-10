@@ -53,4 +53,24 @@ URIs: $SECURITY_MIRROR
 Suites: $SUITE-security
 Components: main
 Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+
+# Backports: only for OpenSSH (preferences.d/openssh-backports.pref).
+# Debian marks it NotAutomatic (priority 100): nothing else comes from it.
+Types: deb
+URIs: $MIRROR
+Suites: $SUITE-backports
+Components: main
+Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
 EOF
+
+# OpenSSH >= 10.6 for post-quantum signatures (ssh-mldsa44-ed25519), which
+# $SUITE itself doesn't have: these packages follow $SUITE-backports,
+# including updates.
+mkdir -p "$TARGET/etc/apt/preferences.d"
+cat > "$TARGET/etc/apt/preferences.d/openssh-backports.pref" <<EOF
+# Only OpenSSH from $SUITE-backports (post-quantum SSH, OpenSSH >= 10.6).
+Package: openssh-server openssh-client openssh-sftp-server openssh-common
+Pin: release n=$SUITE-backports
+Pin-Priority: 500
+EOF
+chmod 0644 "$TARGET/etc/apt/preferences.d/openssh-backports.pref"

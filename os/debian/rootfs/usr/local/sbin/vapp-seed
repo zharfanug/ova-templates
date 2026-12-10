@@ -38,7 +38,10 @@ added by hand) survive reboots until that vApp value changes:
                value and are gone are removed, new ones added; keys added
                by hand are left alone
 On first boot (no state yet) cloud-init creates the user from the seed and
-the state just records the values.
+the state just records the values. cloud-init (25.1) silently skips SSH key
+types it doesn't know, post-quantum ssh-mldsa44-ed25519 among them, so
+"vapp-seed --after-cloud-init" adds the keys to authorized_keys once the
+account exists (first boot only; later changes are applied here).
 
 The password is only stored as a SHA-512 crypt hash; it is for the console
 and sudo.
@@ -177,11 +180,16 @@ DOMAIN = re.compile(r"{0}(?:\.{0})*".format(LABEL))
 # Debian's adduser rejects names longer than 32 characters.
 USERNAME = re.compile(r"[a-z_][a-z0-9_-]{0,31}")
 TIMEZONE = re.compile(r"[A-Za-z0-9_+-]+(?:/[A-Za-z0-9_+-]+)*")
-KEY_TYPES = {
-    "ssh-ed25519", "ssh-rsa",
+# sshd accepts only hybrid post-quantum keys (sshd_config.d/20-cis.conf).
+KEY_TYPES = {"ssh-mldsa44-ed25519"}
+# Recognised in authorized_keys (key_id) and named in the error message.
+CLASSIC_KEY_TYPES = {
+    "ssh-ed25519", "ssh-rsa", "ssh-dss",
     "ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384", "ecdsa-sha2-nistp521",
     "sk-ssh-ed25519@openssh.com", "sk-ecdsa-sha2-nistp256@openssh.com",
 }
+KEY_HINT = ("only ssh-mldsa44-ed25519 keys can log in (post-quantum; create one with "
+            "OpenSSH 10.6 or newer: ssh-keygen -t mldsa44-ed25519)")
 
 
 def log(msg):
@@ -424,9 +432,13 @@ def read_cidata():
     elif password:
         # Proxmox always hashes cipassword; a plain one came from elsewhere.
         props["vm_password"] = password
-    keys = user.get("ssh_authorized_keys") or entry.get("ssh_authorized_keys") or []
-    if isinstance(keys, str):
-        keys = [keys]
+    # Keys: Proxmox's SSH key field (user-data) and the vendor snippet.
+    # Proxmox VE checks the field with its own older ssh-keygen, which
+    # refuses post-quantum keys, so those come in the snippet.
+    keys = []
+    for src in (user.get("ssh_authorized_keys") or entry.get("ssh_authorized_keys"),
+                vendor.get("ssh_authorized_keys")):
+        keys += [src] if isinstance(src, str) else list(src or [])
     props["vm_ssh_key"] = ",".join(str(k).strip() for k in keys if str(k).strip())
     tz = vendor.get("timezone") or user.get("timezone") or ""
     props["vm_timezone"] = str(tz).strip()
@@ -506,16 +518,20 @@ def validate(props, defaults, source="ovf-env"):
 
     raw_keys = v["vm_ssh_key"]
     keys = [k.strip() for k in raw_keys.split(",") if k.strip()]
-    # vApp: one property of up to 800 characters; the cloud-init drive
-    # carries a list (Proxmox: several keys).
-    max_len = 16000 if source == "cidata" else 800
+    # vApp: one property of up to 8000 characters (one post-quantum key is
+    # about 1,850); the cloud-init drive carries a list (Proxmox: several keys).
+    max_len = 16000 if source == "cidata" else 8000
     if not 80 <= len(raw_keys) <= max_len:
         errors.append("vm_ssh_key must be 80-%d characters (got %d)" % (max_len, len(raw_keys)))
     elif not keys:
         errors.append("vm_ssh_key has no keys")
     for i, key in enumerate(keys, 1):
-        if not is_public_key(key):
-            errors.append("vm_ssh_key #%d is not a valid public key: %.40s..." % (i, key))
+        kind = key.split()[0] if key.split() else ""
+        if kind in CLASSIC_KEY_TYPES:
+            errors.append("vm_ssh_key #%d is an %s key: %s" % (i, kind, KEY_HINT))
+        elif not is_public_key(key):
+            errors.append("vm_ssh_key #%d is not a valid public key (%s): %.40s..."
+                          % (i, KEY_HINT, key))
     v["vm_ssh_key"] = keys
 
     return v, errors
@@ -542,7 +558,7 @@ def key_id(line):
     options and comment), or None."""
     parts = line.split()
     for i, part in enumerate(parts[:-1]):
-        if part in KEY_TYPES:
+        if part in KEY_TYPES or part in CLASSIC_KEY_TYPES:
             return part + " " + parts[i + 1]
     return None
 
@@ -898,8 +914,9 @@ def main():
             write_if_changed(AIDE_ACCEPT_FLAG, "")
     else:
         # First boot: cloud-init creates the user from the seed.
+        # Its keys are written by --after-cloud-init (cloud-init skips them).
         state = {"username": values["vm_username"], "password_hash": pw_hash,
-                 "ssh_keys": values["vm_ssh_key"]}
+                 "ssh_keys": values["vm_ssh_key"], "keys_pending": True}
 
     try:
         if apply_timezone(values["vm_timezone"]):
@@ -985,19 +1002,33 @@ def main():
 
 
 def after_cloud_init():
-    """After cloud-init: when the admin's audit rules differ from the ones
-    loaded at boot (the account or its ~/.ssh was created after the rules
-    were locked, e.g. on first boot), write them and reboot once."""
+    """After cloud-init: on first boot add the admin's SSH keys (cloud-init
+    skips post-quantum keys). When the admin's audit rules differ from the
+    ones loaded at boot (the account or its ~/.ssh was created after the
+    rules were locked, e.g. on first boot), write them and reboot once."""
     state = load_state()
     if not state.get("username"):
         return 0
+    failures = 0
+    if state.get("keys_pending"):
+        account = state["username"]
+        try:
+            update_authorized_keys(account, [], state["ssh_keys"])
+            log("added %d SSH key(s) to authorized_keys of %s"
+                % (len(state["ssh_keys"]), account))
+            del state["keys_pending"]
+            write_if_changed(STATE_FILE, json.dumps(state, indent=2) + "\n")
+        except (KeyError, OSError) as e:
+            # Retried at the next boot.
+            log("ERROR: adding SSH keys for %s failed: %s" % (account, e))
+            failures += 1
     content = admin_audit_rules(state["username"])
     if not write_if_changed(ADMIN_AUDIT_RULES, content, mode=0o640):
-        return 0
+        return 1 if failures else 0
     log("admin account %s appeared after the audit rules were loaded; "
         "rebooting once to load %s" % (state["username"], ADMIN_AUDIT_RULES))
     subprocess.run(["systemctl", "reboot", "--no-block"], check=True)
-    return 0
+    return 1 if failures else 0
 
 
 if __name__ == "__main__":

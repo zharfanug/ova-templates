@@ -27,8 +27,8 @@ $product_info_xml
         <Label>Admin Password</Label>
         <Description>Password of the administrative account, for the console and sudo (default: last 12 characters of the VM UUID).</Description>
       </Property>
-      <Property ovf:key="vm_ssh_key" ovf:type="string" ovf:qualifiers="MinLen(80) MaxLen(800)" ovf:userConfigurable="true" ovf:value="">
-        <Label>SSH Public Key</Label>
-        <Description>Public SSH key(s) of the administrative account. Separate several keys with commas (e.g. ssh-ed25519 AAAA... user@laptop, ssh-rsa AAAA... user@desktop).</Description>
+      <Property ovf:key="vm_ssh_key" ovf:type="string" ovf:qualifiers="MinLen(1800) MaxLen(8000)" ovf:userConfigurable="true" ovf:value="">
+        <Label>SSH Public Key (post-quantum)</Label>
+        <Description>Public SSH key(s) of the administrative account, type ssh-mldsa44-ed25519 only (post-quantum; about 1,850 characters each). Create one with OpenSSH 10.6 or newer: ssh-keygen -t mldsa44-ed25519, then paste the whole .pub line (ssh-mldsa44-ed25519 AAAA... user@laptop). Separate several keys with commas. ssh-ed25519, ssh-rsa and ecdsa keys are rejected: the VM accepts post-quantum logins only.</Description>
       </Property>
     </ProductSection>

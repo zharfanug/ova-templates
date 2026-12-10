@@ -7,8 +7,8 @@ an OVA or qcow2 disk is only produced when all of them hold. The checks look at 
 image files and, where it matters, the effective configuration (e.g.
 `sshd -T`, `nft -c`, `aide --config-check`, `systemctl is-enabled`).
 
-Debian 13 for VMware has **281 checks**, for QEMU **283**; the Docker
-template (`debian-13-docker`) has **303** (VMware) / **305** (QEMU) (the
+Debian 13 for VMware has **292 checks**, for QEMU **294**; the Docker
+template (`debian-13-docker`) has **314** (VMware) / **316** (QEMU) (the
 base checks except "nothing forwarded", plus the [role checks](#role-docker)
 and its core packages in the [release contents](#release-contents)). Sizes below are the defaults
 (`DISK_GB=50`, `SWAP_GB=2`, `ESP_MIB=512`); the checks use the build
@@ -23,10 +23,10 @@ settings. When a check is added to `80-checks.sh`, add it here too.
 | [auditd](#auditd) | 28 |
 | [AIDE](#aide) | 18 |
 | [Logs and monitoring](#logs-and-monitoring) | 12 |
-| [SSH](#ssh) | 21 |
+| [SSH](#ssh) | 31 |
 | [Firewall and fail2ban](#firewall-and-fail2ban) | 18 |
 | [Banners and MOTD](#banners-and-motd) | 16 |
-| [Platform: VM settings](#platform-vm-settings) | 16 |
+| [Platform: VM settings](#platform-vm-settings) | 17 |
 | [Platform: VMware](#platform-vmware) | 2 (VMware only) |
 | [Platform: QEMU](#platform-qemu) | 4 (QEMU only) |
 | [Common packages and tools](#common-packages-and-tools) | 36 |
@@ -182,11 +182,19 @@ See [`ssh.md`](ssh.md). Checked on the effective config (`sshd -T`).
   `logingracetime 60`, `maxstartups 10:30:60`,
   `clientaliveinterval 300`, `clientalivecountmax 3`,
   `disableforwarding yes`, `allowgroups sudo`, `allowgroups ssh`
-- no CBC cipher; no SHA-1 / UMAC / MD5 MAC; no SHA-1 key exchange (3)
+- hybrid post-quantum only, exactly (7): key exchange
+  `mlkem768x25519-sha256`; host key, user key, CA and host-based
+  algorithms `ssh-mldsa44-ed25519` (4); ciphers
+  `chacha20-poly1305@openssh.com,aes256-gcm@openssh.com`; MACs
+  `hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com`
+- only the ML-DSA host key configured (`HostKey`)
+- OpenSSH 10.6 or newer, from backports; no other package from backports (2)
+- apt: backports source; OpenSSH packages pinned to it (2)
+- cloud-init creates no SSH host keys (`ssh_genkeytypes: []`)
 - sshd config files 0600
 - group `ssh` exists
 - `ssh.service` enabled, `ssh.socket` disabled (2)
-- `ssh.service` creates host keys before it starts
+- `ssh.service` creates the ML-DSA host key (only that type) before it starts
 
 ## Firewall and fail2ban
 
@@ -224,6 +232,7 @@ Both platforms; see [`first-boot.md`](first-boot.md).
 
 - `cloud-init` installed
 - `vapp-seed`: executable, compiles (2)
+- `vapp-seed` accepts only `ssh-mldsa44-ed25519` keys
 - `vapp-seed` reads the platform's settings (`/etc/vapp-seed/source`:
   `ovf-env` on VMware, `cidata` on QEMU)
 - `aide-vapp-accept.timer`, `vapp-seed-recheck.timer` enabled (2)

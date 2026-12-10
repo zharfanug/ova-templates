@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""What a Debian image contains: OS release, kernel and the roles' core
-packages, as JSON on stdout. Reads only files under <root>, so it works on
+"""What a Debian image contains: OS release, kernel, the roles' core
+packages and SSH (OpenSSH version, accepted key types), as JSON on stdout. Reads only files under <root>, so it works on
 a mounted image (build step 79-contents.sh, or an old release's disk).
 
 Usage: os/debian/contents.py <root> <template> [role...]
@@ -63,8 +63,33 @@ def core_packages(roles, versions):
     return core
 
 
+def sshd_value(root, keyword):
+    """First value of an sshd_config keyword (drop-ins in sshd_config.d come
+    first, in name order; the first value wins), or None."""
+    files = sorted((root / "etc/ssh/sshd_config.d").glob("*.conf"))
+    files.append(root / "etc/ssh/sshd_config")
+    for path in files:
+        if not path.is_file():
+            continue
+        for line in path.read_text().splitlines():
+            parts = line.split(None, 1)
+            if len(parts) == 2 and parts[0].lower() == keyword.lower():
+                return parts[1].strip()
+    return None
+
+
+def ssh_info(root, versions):
+    """OpenSSH version and the user key types sshd accepts (if restricted)."""
+    info = {"openssh": versions.get("openssh-server", "")}
+    accepted = sshd_value(root, "PubkeyAcceptedAlgorithms")
+    if accepted:
+        info["key_types"] = accepted.split(",")
+    return info
+
+
 def contents(root, template, roles):
     rel = os_release(root)
+    versions = dpkg_versions(root)
     point = (root / "etc/debian_version")
     version = point.read_text().strip() if point.is_file() else rel.get("VERSION_ID", "")
     return {
@@ -76,7 +101,8 @@ def contents(root, template, roles):
             "codename": rel.get("VERSION_CODENAME", ""),
         },
         "kernel": kernel(root),
-        "core": core_packages(roles, dpkg_versions(root)),
+        "core": core_packages(roles, versions),
+        "ssh": ssh_info(root, versions),
     }
 
 

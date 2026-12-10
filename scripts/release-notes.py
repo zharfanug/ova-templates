@@ -98,16 +98,21 @@ def os_label(m):
                         " (%s)" % o["codename"] if o.get("codename") else "")
 
 
+def openssh(m):
+    """OpenSSH version (manifests from v1.6.0 on; older ones have none)."""
+    return m.get("ssh", {}).get("openssh", "")
+
+
 def contents_table(manifests):
     core = []
     for m in manifests.values():
         core += [k for k in m.get("core", {}) if k not in core]
-    head = ["Template", "Platforms", "Build ID", "OS", "Kernel"] + core
+    head = ["Template", "Platforms", "Build ID", "OS", "Kernel", "OpenSSH"] + core
     rows = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
     for name in sorted(manifests):
         m = manifests[name]
         cells = [name, ", ".join(sorted(m.get("platforms", []))), m.get("build_id", ""),
-                 os_label(m), m.get("kernel", "")]
+                 os_label(m), m.get("kernel", ""), short(openssh(m)) or "—"]
         cells += [short(m.get("core", {}).get(k, "")) or "—" for k in core]
         rows.append("| " + " | ".join(cells) + " |")
     return "\n".join(rows)
@@ -125,6 +130,9 @@ def version_changes(manifests, before):
             diffs.append("%s → %s" % (os_label(old), os_label(m)))
         if old.get("kernel") != m.get("kernel"):
             diffs.append("kernel %s → %s" % (old.get("kernel") or "?", m.get("kernel")))
+        if openssh(m) and openssh(old) != openssh(m):
+            diffs.append("OpenSSH %s → %s" % (short(openssh(old)), short(openssh(m)))
+                         if openssh(old) else "OpenSSH %s" % short(openssh(m)))
         for pkg, ver in m.get("core", {}).items():
             was = old.get("core", {}).get(pkg)
             if was != ver:

@@ -53,8 +53,11 @@ Host myvm
   HostName myvm.example.com
   Port 10022
   User admin
-  IdentityFile ~/.ssh/id_ed25519
+  IdentityFile ~/.ssh/id_mldsa44_ed25519
 ```
+
+Remote-SSH uses your computer's own `ssh`, which must be OpenSSH 10.6 or
+newer: the VM accepts post-quantum SSH only ([`ssh.md`](../ssh.md#post-quantum-ssh)).
 
 The key must be in the VM's `vm_ssh_key` property (or in the admin's
 `~/.ssh/authorized_keys`).

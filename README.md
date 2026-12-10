@@ -19,7 +19,8 @@ What a deployed VM gets:
 - Configured from VM properties at deploy time (VMware vApp properties,
   Proxmox Cloud-Init options): host name, domain, time zone, admin
   account, password, SSH keys, machine identity.
-- SSH on port 10022, keys only; firewall (nftables) and fail2ban.
+- SSH on port 10022, keys only, hybrid post-quantum only (ML-KEM + ML-DSA,
+  OpenSSH 10.6 from Debian backports); firewall (nftables) and fail2ban.
 - CIS hardening: kernel and network settings, password rules, lockout,
   sudo logging, umask 027, AppArmor, GRUB password.
 - auditd with locked CIS rules, AIDE file integrity checks, sysstat

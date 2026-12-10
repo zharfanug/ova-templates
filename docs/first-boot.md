@@ -32,16 +32,19 @@ sudo journalctl -u vapp-seed
 cloud-init:
 
 - creates the admin account (`vm_username`): member of `sudo` and `ssh`, shell
-  bash, password from `vm_password`, SSH keys from `vm_ssh_key`;
+  bash, password from `vm_password`;
 - sets the hostname and FQDN (`vm_hostname`.`vm_domain`) and
   `/etc/hosts`;
 - configures the first network interface with DHCP, IPv4 only (see
   [`network.md`](network.md)); on QEMU the drive's IP config instead
-  (DHCP or a static address), applied again on every boot;
-- generates the SSH host keys.
+  (DHCP or a static address), applied again on every boot.
 
 `vapp-seed` sets the time zone (`vm_timezone`) and the GRUB password
-(last 12 characters of `vm_uuid`, see [`hardening.md`](hardening.md)).
+(last 12 characters of `vm_uuid`, see [`hardening.md`](hardening.md)),
+and once cloud-init is done adds the `vm_ssh_key` keys to the admin's
+`~/.ssh/authorized_keys` (cloud-init skips post-quantum keys). The SSH
+service creates its post-quantum host key when it first starts
+([`ssh.md`](ssh.md#post-quantum-ssh)).
 
 About 15 seconds after the first power-on the VM **reboots once by
 itself**: the audit rules for the new admin account can only be loaded

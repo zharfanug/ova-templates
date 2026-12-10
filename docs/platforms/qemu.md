@@ -31,7 +31,8 @@ The qcow2 files hold only the disks; the VM is created on the host. Use:
 Copy both files to a storage with the content type **Import**
 (Datacenter → Storage → e.g. `local` → Content: add *Import*), for example
 `/var/lib/vz/import/` on the node, or upload them in the GUI (storage →
-*Import* → *Upload*). Then, on the node:
+*Import* → *Upload*). Write the vendor snippet with your SSH key first
+([below](#ssh-keys-and-time-zone-vendor-snippet)), then, on the node:
 
 ```sh
 qm create 9000 --name web01 --ostype l26 --machine q35 \
@@ -41,7 +42,7 @@ qm create 9000 --name web01 --ostype l26 --machine q35 \
   --scsi1 local-lvm:0,import-from=local:import/zn-debian-13-amd64-efi-qemu-swap.qcow2,discard=on,ssd=1,iothread=1 \
   --ide2 local-lvm:cloudinit --boot order=scsi0 \
   --net0 virtio,bridge=vmbr0 --agent enabled=1 \
-  --ciuser admin --sshkeys ~/.ssh/authorized_keys --ipconfig0 ip=dhcp
+  --ciuser admin --cicustom vendor=local:snippets/myvm.yaml --ipconfig0 ip=dhcp
 qm start 9000
 ```
 
@@ -69,24 +70,35 @@ drive too once Proxmox has regenerated it: *Regenerate Image*).
 | DNS domain (`searchdomain`) | `vm_domain` | the host's search domain, else `example.com` (build setting `DEFAULT_DOMAIN`) | |
 | User (`ciuser`) | `vm_username` | `admin` (build setting `DEFAULT_USERNAME`) | not `root` |
 | Password (`cipassword`) | `vm_password` | empty → last 12 characters of the SMBIOS UUID | console and `sudo` only; Proxmox stores only a hash |
-| SSH public key (`sshkeys`) | `vm_ssh_key` | **required** | one or more keys (SSH is key-only) |
+| SSH keys: vendor snippet `ssh_authorized_keys` (below) | `vm_ssh_key` | **required** | one or more `ssh-mldsa44-ed25519` keys (SSH is key-only and [post-quantum only](../ssh.md#post-quantum-ssh)); leave Proxmox's *SSH public key* field empty |
 | IP Config (`ipconfig0`) | — | DHCP | `ip=dhcp`, or `ip=192.0.2.10/24,gw=192.0.2.1`; IPv6 is not used (disabled in the image) |
 | DNS servers (`nameserver`) | — | the host's | used with a static address (written to `/etc/resolv.conf`); with DHCP the DHCP server's |
 | SMBIOS UUID (Options → SMBIOS) | `vm_uuid` | new for every VM and clone | the VM's identity; a new value resets it like a new `vm_uuid` |
-| — | `vm_timezone` | `UTC` (build setting `DEFAULT_TIMEZONE`) | Proxmox has no field: use a vendor snippet (below) |
+| — | `vm_timezone` | `UTC` (build setting `DEFAULT_TIMEZONE`) | Proxmox has no field: vendor snippet `timezone` (below) |
 
-### Time zone
+### SSH keys and time zone (vendor snippet)
 
-Proxmox has no time zone option. Put a vendor snippet on a storage with
-the content type *Snippets* and point the VM at it:
+The VM accepts only post-quantum `ssh-mldsa44-ed25519` keys
+([`ssh.md`](../ssh.md#post-quantum-ssh)), and Proxmox VE's *SSH public key*
+field can't hold them: Proxmox checks every key with the node's own
+`ssh-keygen`, which is older than this key type ("SSH public key
+validation error"). Proxmox has no time zone option either. Both go into a
+vendor snippet on a storage with the content type *Snippets*:
 
 ```sh
-printf '#cloud-config\ntimezone: Asia/Jakarta\n' > /var/lib/vz/snippets/tz-jakarta.yaml
-qm set 9000 --cicustom vendor=local:snippets/tz-jakarta.yaml
+cat > /var/lib/vz/snippets/myvm.yaml <<'EOF'
+#cloud-config
+timezone: Asia/Jakarta
+ssh_authorized_keys:
+  - ssh-mldsa44-ed25519 AAAA... you@laptop
+EOF
+qm set 9000 --cicustom vendor=local:snippets/myvm.yaml
 ```
 
-Only `timezone` is read from it. Changing or removing the snippet changes
-the time zone at the next start.
+Only `timezone` and `ssh_authorized_keys` are read from it (keys in the
+*SSH public key* field are read too, but Proxmox only accepts classical
+ones, which the VM refuses). Changing the snippet changes the keys / time
+zone at the next start.
 
 ### Identity, GRUB password
 
