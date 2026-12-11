@@ -7,8 +7,9 @@ of day-to-day administration. Deviations are listed.
 |---|---|---|---|
 | Network | no IP forwarding, ICMP redirects and source routing off, reverse-path filter, martians logged, SYN cookies; IPv6 off ([`network.md`](network.md)) | `/etc/sysctl.d/60-cis.conf` | role docker: IP forwarding on (`70-docker.conf`, [`roles/docker.md`](roles/docker.md)) |
 | ptrace | users can only trace their own child processes | `/etc/sysctl.d/60-cis.conf` | |
+| Kernel self-protection | kernel addresses hidden (`kptr_restrict 2`), no runtime kernel replacement (`kexec_load_disabled`), magic SysRq off, hardened BPF JIT, no TTY line-discipline autoload | `/etc/sysctl.d/60-cis.conf` | unprivileged user namespaces stay allowed (rootless containers, Chromium sandbox) |
 | Core dumps | off | `/etc/security/limits.d/50-coredump.conf`, `fs.suid_dumpable` | |
-| Kernel modules | `cramfs freevxfs hfs hfsplus jffs2 squashfs udf usb-storage` can't be loaded | `/etc/modprobe.d/60-cis-blacklist.conf` | |
+| Kernel modules | `cramfs freevxfs hfs hfsplus jffs2 squashfs udf usb-storage`, the network protocols `dccp sctp rds tipc` and `firewire-core thunderbolt` can't be loaded | `/etc/modprobe.d/60-cis-blacklist.conf` | |
 | cron | only root may use `crontab` (others: `sudo crontab`); cron files root only | `/etc/cron.allow` | |
 | Passwords | at least 14 characters, all 4 classes, no more than 3 repeated or sequential characters, no dictionary words; the last 24 can't be reused | `/etc/security/pwquality.conf.d/50-cis.conf`, PAM | no expiry |
 | Lockout | 5 failed password logins lock the account for 15 minutes | `/etc/security/faillock.conf` | |
@@ -20,8 +21,11 @@ of day-to-day administration. Deviations are listed.
 | AppArmor | Debian's profiles in their default modes | | enforcement not forced |
 | GRUB | password for editing boot entries and the GRUB console (below) | `/etc/grub.d/01_password` | |
 | journald | audit records not copied into the journal | `/etc/systemd/journald.conf.d/50-no-audit.conf` | |
+| Updates | security updates installed daily, automatically (Debian-Security only; no automatic reboot) | `/etc/apt/apt.conf.d/52zn-unattended-upgrades` | |
+| Time | authenticated time (NTS) from 4 public servers; at least 2 must agree | `/etc/chrony/chrony.conf` | |
 
 Password rules apply when a password is changed inside the VM (`passwd`).
+Passwords are stored as yescrypt hashes, `vm_password` included.
 The `vm_password` property is not checked. The lockout applies to
 password logins only (console, `sudo`, `su`); SSH uses keys. To unlock an
 account early:
@@ -56,3 +60,37 @@ console asks for user `root` and a password: the last 12 characters of
 the VM's `vm_uuid` property ([`first-boot.md`](first-boot.md)). It is set
 at first boot and again whenever `vm_uuid` changes. Anyone who can read
 the VM's properties can read it.
+
+## Automatic security updates
+
+Every day (`apt-daily-upgrade.timer`, around 06:00 local time)
+`unattended-upgrades` installs pending updates from **Debian-Security**
+only. Not automatic: Debian point updates, backports (OpenSSH, see
+[`ssh.md`](ssh.md)), third-party repositories such as Docker's
+([`roles/docker.md`](roles/docker.md)); update those with
+`sudo apt update && sudo apt upgrade`. The file integrity baseline
+follows package changes automatically ([`integrity.md`](integrity.md)).
+
+The VM never reboots by itself. After a kernel or library update,
+`/var/run/reboot-required` exists until the next reboot:
+
+```sh
+cat /var/run/reboot-required.pkgs 2>/dev/null   # what asks for it
+sudo less /var/log/unattended-upgrades/unattended-upgrades.log
+```
+
+## Time (NTS)
+
+chrony keeps the clock with NTS (authenticated NTP, RFC 8915) from
+`time.cloudflare.com`, `nts.netnod.se`, `ptbtime1.ptb.de` and
+`ptbtime2.ptb.de`; the clock is only adjusted when at least two of them
+agree. NTS needs outbound TCP 4460 (key exchange) and UDP 123. In a
+network that blocks them, add the site's NTP servers:
+
+```sh
+echo "server ntp1.example.com iburst" | sudo tee /etc/chrony/sources.d/site.sources
+sudo chronyc reload sources
+chronyc -N sources            # '*' marks the source in use
+sudo chronyc -N authdata      # NTS: mode NTS, cookies > 0
+```
+

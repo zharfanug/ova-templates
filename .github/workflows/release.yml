@@ -1,15 +1,18 @@
 name: release
 
 # Tag vX.Y.Z (pushed by the repository owner): repackage the kept build of
-# every template with product version X.Y.Z and attach the OVAs (vmware),
-# qcow2 disks (qemu) and their manifests to the GitHub release, with notes
-# generated from the manifests.
+# every template with product version X.Y.Z, attest every file (signed
+# build provenance: made by this workflow at this tag) and attach the OVAs
+# (vmware), qcow2 disks (qemu) and their manifests to the GitHub release,
+# with notes generated from the manifests.
 on:
   push:
     tags: ['v*']
 
 permissions:
   contents: write
+  id-token: write       # Sigstore signing certificate for the attestations
+  attestations: write   # store the attestations on GitHub
 
 concurrency:
   group: ova-build
@@ -37,6 +40,16 @@ jobs:
       - name: Package the kept build
         id: build
         run: .github/scripts/release-from-build.sh
+
+      # Verify: gh attestation verify <file> -R zharfanug/ova-templates
+      - name: Attest the released files
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: |
+            build/*/*.ova
+            build/*/*.ovf
+            build/*/*.qcow2
+            build/*/*.manifest.json
 
       - name: Upload logs and descriptors
         if: always()

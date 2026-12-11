@@ -29,10 +29,11 @@ package names (a second OS maps them to its own names).
 | **System** | | |
 | sudo | `sudo` | admin access through the `sudo` group |
 | cron | `cron` | scheduled jobs, root only |
-| time sync | `systemd-timesyncd` | NTP client |
+| time sync | `chrony` | NTP client with NTS (authenticated time), [`hardening.md`](hardening.md#time-nts) |
+| updates | `unattended-upgrades` | daily security updates, [`hardening.md`](hardening.md#automatic-security-updates) |
 | time zones | `tzdata` | time zone data for `vm_timezone` |
 | CA certificates | `ca-certificates` | trusted certificates for HTTPS |
-| OpenSSL | `openssl` | admin password hash, TLS tools |
+| OpenSSL | `openssl` | TLS tools |
 | **Remote access** | | |
 | SSH server | `openssh-server` | remote login, post-quantum only ([`ssh.md`](ssh.md)); OpenSSH 10.6+ from Debian backports (pinned, OpenSSH only) |
 | SSH client | `openssh-client` | `ssh`, `scp`, `ssh-keygen` (host key per VM); from backports with the server |

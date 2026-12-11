@@ -43,7 +43,9 @@ types it doesn't know, post-quantum ssh-mldsa44-ed25519 among them, so
 "vapp-seed --after-cloud-init" adds the keys to authorized_keys once the
 account exists (first boot only; later changes are applied here).
 
-The password is only stored as a SHA-512 crypt hash; it is for the console
+The password is only stored as a yescrypt hash ($y$, like passwd; VMs
+set up by older versions keep their SHA-512 hash until vm_password
+changes); it is for the console
 and sudo.
 
 On invalid or missing input it logs every problem and exits 1 without
@@ -104,7 +106,9 @@ it alone.
 
 import base64
 import binascii
+import ctypes
 import grp
+import hmac
 import ipaddress
 import json
 import os
@@ -537,20 +541,50 @@ def validate(props, defaults, source="ovf-env"):
     return v, errors
 
 
-def hash_password(password, salt=None):
-    """SHA-512 crypt hash ($6$) via openssl (Python 3.13 has no crypt)."""
-    cmd = ["openssl", "passwd", "-6", "-stdin"]
-    if salt:
-        cmd[3:3] = ["-salt", salt]
-    result = subprocess.run(cmd, input=password + "\n", capture_output=True,
-                            text=True, check=True)
-    return result.stdout.strip()
+_LIBCRYPT = None
+
+
+def _libcrypt():
+    """libxcrypt (libcrypt.so.1, part of every Debian system); Python 3.13
+    has no crypt module."""
+    global _LIBCRYPT
+    if _LIBCRYPT is None:
+        lib = ctypes.CDLL("libcrypt.so.1", use_errno=True)
+        lib.crypt.argtypes = [ctypes.c_char_p, ctypes.c_char_p]
+        lib.crypt.restype = ctypes.c_char_p
+        lib.crypt_gensalt.argtypes = [ctypes.c_char_p, ctypes.c_ulong,
+                                      ctypes.c_char_p, ctypes.c_int]
+        lib.crypt_gensalt.restype = ctypes.c_char_p
+        _LIBCRYPT = lib
+    return _LIBCRYPT
+
+
+def hash_password(password, setting=None):
+    """yescrypt hash ($y$, Debian's default ENCRYPT_METHOD) with a new random
+    salt; with setting (an existing hash, $y$ or $6$): the hash of password
+    with that hash's method and salt, for comparing."""
+    lib = _libcrypt()
+    if setting is None:
+        # Default cost; random salt from the kernel (rbytes NULL).
+        salt = lib.crypt_gensalt(b"$y$", 0, None, 0)
+        if not salt:
+            raise OSError(ctypes.get_errno(), "crypt_gensalt failed")
+    else:
+        salt = setting.encode()
+    out = lib.crypt(password.encode(), salt)
+    if not out or out.startswith(b"*"):
+        raise ValueError("crypt failed")
+    return out.decode()
 
 
 def password_matches(password, pw_hash):
-    if not pw_hash or not pw_hash.startswith("$6$"):
+    """password gives pw_hash (yescrypt, or SHA-512 from older versions)."""
+    if not pw_hash or not pw_hash.startswith(("$y$", "$6$")):
         return False
-    return hash_password(password, pw_hash.split("$")[2]) == pw_hash
+    try:
+        return hmac.compare_digest(hash_password(password, pw_hash), pw_hash)
+    except (OSError, ValueError):
+        return False
 
 
 def key_id(line):

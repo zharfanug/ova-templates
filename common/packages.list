@@ -6,10 +6,11 @@
 # System
 sudo                # admin access through the sudo group (sudoers.d/50-cis)
 cron
-systemd-timesyncd   # NTP client (VMware periodic time sync is off)
+chrony              # NTP client with NTS (authenticated time); VMware periodic time sync is off
+unattended-upgrades # automatic security updates (Debian-Security only, no reboot)
 tzdata              # time zones (vm_timezone)
 ca-certificates
-openssl             # admin password hash (vapp-seed), TLS tools
+openssl             # TLS tools (openssl s_client, certificates)
 
 # Remote access
 openssh-server

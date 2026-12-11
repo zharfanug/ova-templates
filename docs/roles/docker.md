@@ -18,8 +18,11 @@ does, but at build time:
 | source | `/etc/apt/sources.list.d/docker.sources` (`https://download.docker.com/linux/debian`, `trixie`, `stable`) |
 | packages | `docker-ce`, `docker-ce-cli`, `containerd.io`, `docker-buildx-plugin`, `docker-compose-plugin` |
 
-Updates come with `apt upgrade` like everything else (the AIDE apt hook
-accepts them). `docker`, `containerd` and `docker.socket` start at boot.
+Updates come with `apt upgrade` (the AIDE apt hook accepts them); the
+daily automatic updates take only Debian-Security packages, so Docker is
+never upgraded (and containers never restarted) behind your back
+([`hardening.md`](../hardening.md#automatic-security-updates)).
+`docker`, `containerd` and `docker.socket` start at boot.
 
 ## The admin user
 
@@ -80,6 +83,12 @@ that can reach the VM, whatever `custom-input.nft` says
   `iptables` rules are not saved by default; make them permanent with a
   systemd unit that runs after `docker.service`, or the
   `iptables-persistent` package.
+
+SCTP is blocked in the kernel ([`hardening.md`](../hardening.md)): a
+container publishing an SCTP port (`-p 1234/sctp`) fails until `install
+sctp /bin/false` and `blacklist sctp` are removed from
+`/etc/modprobe.d/60-cis-blacklist.conf` (then reboot). TCP and UDP ports
+are not affected.
 
 ## Data on the system disk
 

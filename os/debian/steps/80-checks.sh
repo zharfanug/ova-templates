@@ -57,7 +57,27 @@ need "initramfs: carries RESUME=none" \
 need "hostname $IMAGE_HOSTNAME" test "$(cat "$TARGET/etc/hostname")" = "$IMAGE_HOSTNAME"
 need "deb822 apt sources" test -f "$TARGET/etc/apt/sources.list.d/debian.sources"
 need "no legacy sources.list" test ! -e "$TARGET/etc/apt/sources.list"
-need "systemd-timesyncd enabled (time sync)" test "$(in_chroot systemctl is-enabled systemd-timesyncd.service 2>/dev/null)" = enabled
+# Time: chrony with NTS (authenticated); timesyncd replaced.
+need "chrony enabled (time sync)" test "$(in_chroot systemctl is-enabled chrony.service 2>/dev/null)" = enabled
+need "systemd-timesyncd not installed" test ! -e "$TARGET/var/lib/dpkg/info/systemd-timesyncd.list"
+chrony_conf="$TARGET/etc/chrony/chrony.conf"
+need "chrony: 4 sources, all NTS (no plain pool / server)" \
+  test "$(grep -cE '^(pool|server|peer) ' "$chrony_conf")/$(grep -cE '^server [^ ]+ nts iburst$' "$chrony_conf")" = 4/4
+for kv in "minsources 2" "nocerttimecheck 1" "makestep 1 3"; do
+  need "chrony: $kv" grep -qx "$kv" "$chrony_conf"
+done
+need "chrony: configuration parses (chronyd -p)" in_chroot chronyd -p -f /etc/chrony/chrony.conf
+need "chrony: site sources directory /etc/chrony/sources.d" test -d "$TARGET/etc/chrony/sources.d"
+# Automatic security updates: Debian-Security only, no reboot.
+for k in APT::Periodic::Update-Package-Lists APT::Periodic::Unattended-Upgrade; do
+  need "apt: $k \"1\"" sh -c "chroot '$TARGET' apt-config dump $k | grep -qx '$k \"1\";'"
+done
+need "unattended-upgrades: only Debian-Security" \
+  sh -c "[ \"\$(chroot '$TARGET' apt-config dump Unattended-Upgrade::Origins-Pattern | grep -c '^Unattended-Upgrade::Origins-Pattern:: ')\" = 1 ] && chroot '$TARGET' apt-config dump Unattended-Upgrade::Origins-Pattern | grep -q 'codename=\${distro_codename}-security,label=Debian-Security'"
+need "unattended-upgrades: no automatic reboot" \
+  sh -c "chroot '$TARGET' apt-config dump Unattended-Upgrade::Automatic-Reboot | grep -qx 'Unattended-Upgrade::Automatic-Reboot \"false\";'"
+need "apt-daily-upgrade.timer enabled" \
+  test "$(in_chroot systemctl is-enabled apt-daily-upgrade.timer 2>/dev/null)" = enabled
 need "networking.service enabled" \
   test -L "$TARGET/etc/systemd/system/multi-user.target.wants/networking.service"
 need "/etc/network/interfaces sources interfaces.d" \
@@ -79,10 +99,13 @@ need "sysctl: IPv6 disabled (all, default, lo)" \
 for kv in "net.ipv4.ip_forward = 0" "net.ipv4.conf.all.accept_redirects = 0" \
     "net.ipv4.conf.all.send_redirects = 0" "net.ipv4.conf.all.rp_filter = 1" \
     "net.ipv4.conf.all.log_martians = 1" "net.ipv4.tcp_syncookies = 1" \
-    "fs.suid_dumpable = 0" "kernel.yama.ptrace_scope = 1"; do
+    "fs.suid_dumpable = 0" "kernel.yama.ptrace_scope = 1" \
+    "kernel.kptr_restrict = 2" "kernel.kexec_load_disabled = 1" "kernel.sysrq = 0" \
+    "net.core.bpf_jit_harden = 2" "dev.tty.ldisc_autoload = 0"; do
   need "sysctl: $kv" grep -qx "$kv" "$TARGET/etc/sysctl.d/60-cis.conf"
 done
-for m in cramfs freevxfs hfs hfsplus jffs2 squashfs udf usb-storage; do
+for m in cramfs freevxfs hfs hfsplus jffs2 squashfs udf usb-storage \
+    dccp sctp rds tipc firewire-core thunderbolt; do
   need "modprobe: $m blocked" grep -qx "install $m /bin/false" "$TARGET/etc/modprobe.d/60-cis-blacklist.conf"
 done
 need "core dumps off (limits)" grep -qx '\* hard core 0' "$TARGET/etc/security/limits.d/50-coredump.conf"
@@ -299,6 +322,14 @@ loader = importlib.machinery.SourceFileLoader("vs", "/usr/local/sbin/vapp-seed")
 spec = importlib.util.spec_from_loader("vs", loader); vs = importlib.util.module_from_spec(spec)
 loader.exec_module(vs)
 sys.exit(vs.KEY_TYPES != {"ssh-mldsa44-ed25519"})'
+need "vapp-seed hashes the admin password with yescrypt" in_chroot python3 -B -c '
+import importlib.machinery, importlib.util, sys
+loader = importlib.machinery.SourceFileLoader("vs", "/usr/local/sbin/vapp-seed")
+spec = importlib.util.spec_from_loader("vs", loader); vs = importlib.util.module_from_spec(spec)
+loader.exec_module(vs)
+h = vs.hash_password("Check-Pw#1234")
+sys.exit(not (h.startswith("$y$") and vs.password_matches("Check-Pw#1234", h)
+              and not vs.password_matches("other", h)))'
 need "vapp-seed reads the $PLATFORM settings ($seed_source)" \
   test "$(cat "$TARGET/etc/vapp-seed/source" 2>/dev/null)" = "$seed_source"
 need "aide-vapp-accept.timer enabled" \

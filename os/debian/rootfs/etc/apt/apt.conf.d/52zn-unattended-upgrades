@@ -1,0 +1,13 @@
+// Written by the template: unattended upgrades from Debian-Security only.
+// Not included: Debian point updates, backports (OpenSSH), third-party
+// repositories (e.g. Docker): those are upgraded by the admin (apt upgrade).
+// No automatic reboot: a kernel / libc update takes effect at the next
+// reboot (/var/run/reboot-required shows it). Log:
+// /var/log/unattended-upgrades/.
+#clear Unattended-Upgrade::Origins-Pattern;
+Unattended-Upgrade::Origins-Pattern {
+    "origin=Debian,codename=${distro_codename}-security,label=Debian-Security";
+};
+Unattended-Upgrade::Automatic-Reboot "false";
+Unattended-Upgrade::Remove-Unused-Kernel-Packages "true";
+Unattended-Upgrade::Remove-New-Unused-Dependencies "true";

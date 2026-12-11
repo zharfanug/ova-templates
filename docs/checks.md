@@ -7,8 +7,8 @@ an OVA or qcow2 disk is only produced when all of them hold. The checks look at 
 image files and, where it matters, the effective configuration (e.g.
 `sshd -T`, `nft -c`, `aide --config-check`, `systemctl is-enabled`).
 
-Debian 13 for VMware has **292 checks**, for QEMU **294**; the Docker
-template (`debian-13-docker`) has **314** (VMware) / **316** (QEMU) (the
+Debian 13 for VMware has **317 checks**, for QEMU **319**; the Docker
+template (`debian-13-docker`) has **339** (VMware) / **341** (QEMU) (the
 base checks except "nothing forwarded", plus the [role checks](#role-docker)
 and its core packages in the [release contents](#release-contents)). Sizes below are the defaults
 (`DISK_GB=50`, `SWAP_GB=2`, `ESP_MIB=512`); the checks use the build
@@ -18,18 +18,18 @@ settings. When a check is added to `80-checks.sh`, add it here too.
 |---|---|
 | [Disk layout](#disk-layout) | 35 |
 | [Boot](#boot) | 8 |
-| [System and network](#system-and-network) | 15 |
-| [CIS hardening](#cis-hardening) | 53 |
+| [System and network](#system-and-network) | 27 |
+| [CIS hardening](#cis-hardening) | 64 |
 | [auditd](#auditd) | 28 |
 | [AIDE](#aide) | 18 |
 | [Logs and monitoring](#logs-and-monitoring) | 12 |
 | [SSH](#ssh) | 31 |
 | [Firewall and fail2ban](#firewall-and-fail2ban) | 18 |
 | [Banners and MOTD](#banners-and-motd) | 16 |
-| [Platform: VM settings](#platform-vm-settings) | 17 |
+| [Platform: VM settings](#platform-vm-settings) | 18 |
 | [Platform: VMware](#platform-vmware) | 2 (VMware only) |
 | [Platform: QEMU](#platform-qemu) | 4 (QEMU only) |
-| [Common packages and tools](#common-packages-and-tools) | 36 |
+| [Common packages and tools](#common-packages-and-tools) | 37 |
 | [Roles](#roles) | 1 (base) / 22 (docker) |
 | [Release contents](#release-contents) | 1 (base) / 2 (docker) |
 | [Updates](#updates) | 1 |
@@ -74,7 +74,13 @@ See [`network.md`](network.md).
 
 - hostname `debian-13-template` (replaced per VM at first boot)
 - apt sources in deb822 format, no legacy `sources.list` (2)
-- `systemd-timesyncd` enabled
+- time: `chrony` enabled, `systemd-timesyncd` not installed (2)
+- chrony: 4 sources, all NTS (no plain `pool` / `server`); `minsources 2`,
+  `nocerttimecheck 1`, `makestep 1 3`; configuration parses (`chronyd -p`);
+  `/etc/chrony/sources.d` for site servers (7)
+- automatic security updates: apt periodic package lists + unattended
+  upgrade daily; origins only Debian-Security; no automatic reboot;
+  `apt-daily-upgrade.timer` enabled (5)
 - `networking.service` enabled; `/etc/network/interfaces` sources
   `interfaces.d` (2)
 - `dhcpcd` installed, with `ipv4only` (2)
@@ -94,8 +100,12 @@ See [`hardening.md`](hardening.md).
   `net.ipv4.conf.all.rp_filter = 1`,
   `net.ipv4.conf.all.log_martians = 1`, `net.ipv4.tcp_syncookies = 1`,
   `fs.suid_dumpable = 0`, `kernel.yama.ptrace_scope = 1`
-- kernel modules blocked (8): `cramfs`, `freevxfs`, `hfs`, `hfsplus`,
-  `jffs2`, `squashfs`, `udf`, `usb-storage`
+- kernel self-protection sysctl values (5): `kernel.kptr_restrict = 2`,
+  `kernel.kexec_load_disabled = 1`, `kernel.sysrq = 0`,
+  `net.core.bpf_jit_harden = 2`, `dev.tty.ldisc_autoload = 0`
+- kernel modules blocked (14): `cramfs`, `freevxfs`, `hfs`, `hfsplus`,
+  `jffs2`, `squashfs`, `udf`, `usb-storage`, `dccp`, `sctp`, `rds`,
+  `tipc`, `firewire-core`, `thunderbolt`
 - core dumps off (limits)
 - cron: `/etc/crontab` 0600; `cron.hourly`, `cron.daily`, `cron.weekly`,
   `cron.monthly`, `cron.d` 0700 (6)
@@ -233,6 +243,7 @@ Both platforms; see [`first-boot.md`](first-boot.md).
 - `cloud-init` installed
 - `vapp-seed`: executable, compiles (2)
 - `vapp-seed` accepts only `ssh-mldsa44-ed25519` keys
+- `vapp-seed` hashes the admin password with yescrypt (`$y$`)
 - `vapp-seed` reads the platform's settings (`/etc/vapp-seed/source`:
   `ovf-env` on VMware, `cidata` on QEMU)
 - `aide-vapp-accept.timer`, `vapp-seed-recheck.timer` enabled (2)

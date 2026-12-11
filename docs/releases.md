@@ -24,6 +24,20 @@ any change in this repository. Each release records what is inside:
 Releases before v1.4.2 got their manifests later, read from their own
 OVAs (`build_id` is empty for them).
 
+### Verifying a download
+
+The `.sha256` files catch a damaged download. To check that a file really
+comes from this repository's release workflow (from v1.7.0 on), verify its
+attestation (signed build provenance; GitHub CLI 2.49 or newer):
+
+```sh
+gh attestation verify zn-debian-13-amd64-efi-vmware.ova -R zharfanug/ova-templates
+```
+
+It confirms that the file, byte for byte, was produced by
+`.github/workflows/release.yml` for a release tag of this repository.
+Every OVA, qcow2 disk, descriptor and manifest has one.
+
 Only the releases of the newest two minor versions keep their files
 (e.g. all 1.5.x and 1.4.x); older releases are removed. Their tags and
 `CHANGELOG.md` entries stay, so any version can still be built from its
@@ -94,8 +108,8 @@ line.
 
 A tag `vX.Y.Z` on the tested commit starts the release workflow: it
 repackages the tested build with version X.Y.Z (refused unless X.Y.Z is
-the build's target version), attaches the OVAs, their
-checksums, descriptors and manifests, and writes the notes. Then add the
+the build's target version), attests every file (above), attaches the
+OVAs, their checksums, descriptors and manifests, and writes the notes. Then add the
 release to `CHANGELOG.md` (the tag stays on the tested commit, so this is a
 separate commit; `.md` changes start no build):
 

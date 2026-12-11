@@ -1,0 +1,5 @@
+// Written by the template: daily package lists + unattended security
+// upgrades (policy: 52zn-unattended-upgrades).
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";
+APT::Periodic::AutocleanInterval "7";

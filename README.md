@@ -25,6 +25,9 @@ What a deployed VM gets:
   sudo logging, umask 027, AppArmor, GRUB password.
 - auditd with locked CIS rules, AIDE file integrity checks, sysstat
   history, log rotation.
+- Daily automatic security updates (Debian-Security, no automatic
+  reboot) and authenticated time (chrony with NTS).
+- Releases with signed build provenance (`gh attestation verify`).
 
 ## Building
 
