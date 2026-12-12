@@ -6,6 +6,28 @@ release can change versions without any change in this repository. The
 same notes are on each [GitHub release](https://github.com/zharfanug/ova-templates/releases),
 with a `.manifest.json` per template and platform attached.
 
+## v1.7.0 - 2026-12-12
+
+### Contents
+
+| Template | Platforms | Build ID | OS | Kernel | OpenSSH | docker-ce | containerd.io | docker-buildx-plugin | docker-compose-plugin |
+|---|---|---|---|---|---|---|---|---|---|
+| debian-13-amd64-efi | qemu, vmware | 202612120438 | Debian 13.8 (trixie) | 6.12.121+deb13-amd64 | 10.6p2 | — | — | — | — |
+| debian-13-docker-amd64-efi | qemu, vmware | 202612120451 | Debian 13.8 (trixie) | 6.12.121+deb13-amd64 | 10.6p2 | 29.10.2 | 2.4.3 | 0.39.1 | 5.8.1 |
+
+### Version changes since v1.6.0
+
+- debian-13-amd64-efi: no version changes
+- debian-13-docker-amd64-efi: docker-ce 29.10.1 → 29.10.2, containerd.io 2.4.2 → 2.4.3
+
+### Changes since v1.6.0
+
+- Hardening round 2: daily security updates (Debian-Security, no reboot), chrony with NTS, kernel self-protection sysctls, more blocked modules, yescrypt password hash, release attestations
+
+Each file's `.manifest.json` (one per template and platform) lists these versions. A qemu VM shows its build ID in `/etc/zn-release`.
+
+**Full Changelog**: https://github.com/zharfanug/ova-templates/compare/v1.6.0...v1.7.0
+
 ## v1.6.0 - 2026-12-10
 
 ### Contents
